@@ -15,6 +15,18 @@ const nicknameInput = document.getElementById('nickname-input');
 const enterBtn = document.getElementById('enter-btn');
 const genderBtns = document.querySelectorAll('.identity-card');
 const displayName = document.getElementById('display-name');
+const messagesArea = document.getElementById('messages');
+const chatInput = document.getElementById('chat-input');
+const sendBtn = document.getElementById('send-btn');
+const voiceBtn = document.getElementById('voice-btn');
+const toastEl = document.getElementById('toast');
+const installBtn = document.getElementById('install-btn');
+
+const STORAGE_PREFIX = 'pink_room_history_';
+const MAX_LOCAL_HISTORY = 20;
+const MAX_API_HISTORY = 20;
+const IDLE_DELAY_MS = 5000;
+const INTERJECT_DELAY_MS = 1500;
 const TEXT = {
   unnamed: '未命名',
   install: '电脑端 安装到桌面',

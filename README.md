@@ -4,7 +4,7 @@
 
 **今晚，把心事说给谁听？**
 
-一个安静、克制的 AI 陪伴空间。两个人格，同一屋檐，语音往返。
+一个安静、克制的智能陪伴空间。两个人格，同一屋檐，语音往返。
 
 [![在线体验](https://img.shields.io/badge/在线体验-ai.weidenglu.com-ee8da6?style=flat-square&logo=googlechrome&logoColor=white)](https://ai.weidenglu.com)
 [![PWA](https://img.shields.io/badge/桌面端-可安装-5A0FC8?style=flat-square&logo=pwa&logoColor=white)](https://ai.weidenglu.com)
