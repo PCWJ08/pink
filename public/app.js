@@ -653,12 +653,34 @@ function appendUserVoiceBubble(duration, objectUrl, fallbackUrl = '') {
     stopAudio();
     const audio = new Audio();
     let usedFallback = false;
+    let recovering = false;
+
+    const recoverAsWav = async () => {
+      if (recovering) return;
+      recovering = true;
+      try {
+        const response = await fetch(objectUrl);
+        const raw = await response.blob();
+        const wav = await blobToWav(raw);
+        const recoveredUrl = URL.createObjectURL(wav);
+        audio.src = recoveredUrl;
+        audio.load();
+        await audio.play();
+      } catch {
+        showToast('录音回放失败，请重新录一次。');
+      }
+    };
 
     const playSource = (source) => {
       audio.src = source;
       audio.load();
       audio.play().catch(() => {
-        showToast('录音回放失败，请检查浏览器是否静音。');
+        if (!usedFallback && fallbackUrl && fallbackUrl !== objectUrl) {
+          usedFallback = true;
+          playSource(fallbackUrl);
+          return;
+        }
+        recoverAsWav();
       });
     };
 
@@ -669,7 +691,7 @@ function appendUserVoiceBubble(duration, objectUrl, fallbackUrl = '') {
         usedFallback = true;
         playSource(fallbackUrl);
       } else {
-        showToast('录音回放失败，请重新录一次。');
+        recoverAsWav();
       }
     });
 
@@ -1104,6 +1126,17 @@ function encodeWav(audioBuffer) {
     }
   }
 
+  // Lift quiet phone recordings into a comfortable range without touching silence.
+  let peak = 0;
+  for (let i = 0; i < mono.length; i += 1) {
+    const abs = Math.abs(mono[i]);
+    if (abs > peak) peak = abs;
+  }
+  if (peak > 0.005 && peak < 0.6) {
+    const gain = Math.min(4, 0.8 / peak);
+    for (let i = 0; i < mono.length; i += 1) mono[i] *= gain;
+  }
+
   const buffer = new ArrayBuffer(44 + mono.length * 2);
   const view = new DataView(buffer);
   const writeString = (offset, value) => {
@@ -1186,10 +1219,12 @@ async function handleVoiceBlob(blob, duration) {
   }
 
   let wav;
+  let playbackData = audioData;
   try {
     // Normalize the recording to a mono WAV for recognition and local playback.
     // This also avoids container playback issues on some mobile browsers.
     wav = await blobToWav(blob);
+    playbackData = await blobToDataUrl(wav).catch(() => audioData);
   } catch (err) {
     console.error(`AI 报错：识别/${err && err.message}`);
     if (audioData) addHistory('user', state.name, '', { audio: audioData, duration });
@@ -1198,6 +1233,7 @@ async function handleVoiceBlob(blob, duration) {
     showToast('录音处理失败，请再说一次。');
     state.voiceBusy = false;
     if (ownTyping) showTyping(false);
+    resetIdleTimer();
     return;
   }
 
@@ -1215,15 +1251,15 @@ async function handleVoiceBlob(blob, duration) {
 
     const text = String(data.text || '').trim();
     if (!text || text === '（没听清）') {
-      if (audioData) addHistory('user', state.name, '', { audio: audioData, duration });
+      if (playbackData) addHistory('user', state.name, '', { audio: playbackData, duration });
       showToast('没听清，靠近麦克风再说一次。');
       return;
     }
 
     state.voiceBusy = false;
-    enqueueTurn(text, 'voice', audioData, duration);
+    enqueueTurn(text, 'voice', playbackData, duration);
   } catch (err) {
-    if (audioData) addHistory('user', state.name, '', { audio: audioData, duration });
+    if (playbackData) addHistory('user', state.name, '', { audio: playbackData, duration });
     console.error(`AI 报错：识别/${err && err.message}`);
 
     if (err && err.code === 'CONFIG_MISSING') {
@@ -1240,6 +1276,7 @@ async function handleVoiceBlob(blob, duration) {
   } finally {
     state.voiceBusy = false;
     if (ownTyping && !state.busy && !state.queueRunning) showTyping(false);
+    if (state.name) resetIdleTimer();
   }
 }
 

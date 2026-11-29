@@ -69,7 +69,7 @@ function inspectWav(audio) {
   const duration = samples / sampleRate;
 
   return {
-    silent: peak < 0.012 || rms < 0.0025 || duration < 0.25,
+    silent: peak < 0.006 || rms < 0.0012 || duration < 0.25,
     duration,
   };
 }
