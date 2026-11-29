@@ -8,7 +8,7 @@
  *   greeting   a character welcomes the user on entry
  *
  * Conversation state is kept by the client and sent with each request. The
- * Worker only builds context, calls the model and normalizes the output, so no
+ * The server only builds context, calls the model and normalizes the output, so no
  * server-side session storage is required.
  *
  * A primary/fallback provider chain keeps the room responsive when one upstream
@@ -23,9 +23,7 @@ const MAX_USER_CHARS = 60;
 const MAX_HISTORY_ITEMS = 20;
 const MAX_HISTORY_CHARS = 200;
 const MAX_REPLY_CHARS = 20;
-const MAX_REPLY_CHARS_EN = 160;
 const MAX_REPLY_TOKENS = 20;
-const MAX_REPLY_TOKENS_EN = 60;
 const TEMPERATURE = 1;
 const MAX_ATTEMPTS = 2;
 const RETRY_DELAY_MS = 600;
@@ -42,7 +40,7 @@ function cleanKey(value) {
 }
 
 /**
- * 按优先级返回可用的对话通道。密钥只从 Cloudflare Secrets 读取。
+ * Return the available conversation channels in priority order. Credentials come from the deployment environment.
  * 新变量优先，保留 LLM_PRIMARY_API_KEY / LLM_FALLBACK_API_KEY 兼容旧部署。
  */
 function buildProviders(env) {
@@ -83,7 +81,7 @@ function normalizeHour(value) {
 }
 
 /**
- * 把前端历史拼成原版那种「角色: 内容」的文本。
+ * Build the history block passed to the model.
  * AI messages use the character name; user messages use a neutral label.
  */
 function buildHistoryString(rawHistory, limit = MAX_HISTORY_ITEMS) {
@@ -108,8 +106,7 @@ function buildHistoryString(rawHistory, limit = MAX_HISTORY_ITEMS) {
 }
 
 /** Build the outer prompt while preserving each character's established voice. */
-function buildPrompt(persona, username, userText, historyStr, locale = "zh") {
-  const english = locale === "en";
+function buildPrompt(persona, username, userText, historyStr) {
   return `你现在的设定是${persona.prompt}
 对方的名字叫“${username}”。
 最近的聊天记录：
@@ -123,28 +120,19 @@ ${historyStr || "（暂无历史记录）"}
 3. 绝对不要重复聊天记录里说过的话。
 4. 回复中禁止出现任何 Emoji、颜文字、表情符号或表情字符，只输出纯文字。
 5. 必须紧扣用户最后一句话回答，不要答非所问；不知道就简短追问。
-6. ${english ? "Reply in English only." : "请用中文回复。"}
+请用中文回复。
 
-${english ? "Please reply directly in English (no more than 25 words):" : "请直接输出你的回复（不超过15个字）："}`;
+请直接输出你的回复（不超过15个字）：`;
 }
 
 /** Build the mode-specific user text passed to the model. */
-function buildUserText({ mode, text, previous, previousSpeaker, speaker, username, hour, recentHistory, locale = "zh" }) {
-  const en = locale === "en";
+function buildUserText({ mode, text, previous, previousSpeaker, speaker, username, hour, recentHistory }) {
   switch (mode) {
     case "greeting":
-      return en
-        ? `It is ${hour}:00. The user '${username}' just entered the room. As ${speaker}, greet them warmly in one very short English sentence (no more than 12 words).`
-        : `现在是${hour}点，用户'${username}'刚进房间。作为${speaker}，请自由发挥，主动对用户说一句极短的欢迎语或打招呼（15字以内）。`;
+      return `现在是${hour}点，用户'${username}'刚进房间。作为${speaker}，请自由发挥，主动对用户说一句极短的欢迎语或打招呼（15字以内）。`;
 
     case "idle":
-      return en
-        ? `You are chatting in the room.
-Recent chat:
-${recentHistory || "You just met"}
-
-You are "${speaker}". Continue the topic or mood naturally with one short English sentence. You may tease, care, share your day, or say something sweet. Do not keep asking why they are ignoring you. No more than 15 words. Reply directly:`
-        : `你们现在在房间里聊天。
+      return `你们现在在房间里聊天。
 最近的聊天记录：
 ${recentHistory || "你们刚认识"}
 
@@ -152,9 +140,7 @@ ${recentHistory || "你们刚认识"}
 短，15字以内，直接输出回复：`;
 
     case "interject":
-      return en
-        ? `The user said: '${text}'. ${previousSpeaker} just replied: '${previous}'. As ${speaker}, add one natural English sentence. You may agree, tease, or extend the topic. No more than 15 words:`
-        : `用户说：'${text}'，${previousSpeaker}刚刚回复了：'${previous}'。你作为${speaker}，请自然地接一句话，可以附和、吐槽或者延伸话题。极短15字以内：`;
+      return `用户说：'${text}'，${previousSpeaker}刚刚回复了：'${previous}'。你作为${speaker}，请自然地接一句话，可以附和、吐槽或者延伸话题。极短15字以内：`;
 
     default:
       return text;
@@ -167,7 +153,7 @@ function escapeRegExp(value) {
 }
 
 /** 模型偶尔会自带引号、角色名前缀或 Markdown，统一清洗成一句干净的口语。 */
-function cleanReply(raw, speaker, names = [], locale = "zh") {
+function cleanReply(raw, speaker, names = []) {
   let text = String(raw ?? "").replace(/\s+/g, " ").trim();
 
   text = text.split("\n")[0].trim();
@@ -185,7 +171,7 @@ function cleanReply(raw, speaker, names = [], locale = "zh") {
   text = text.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0E}\u{FE0F}\u{200D}\u{20E3}]/gu, "");
   text = text.replace(/\s+/g, " ").trim();
 
-  return text.slice(0, locale === "en" ? MAX_REPLY_CHARS_EN : MAX_REPLY_CHARS).trim();
+  return text.slice(0, MAX_REPLY_CHARS).trim();
 }
 
 function sleep(ms) {
@@ -247,13 +233,12 @@ export async function handleChat(payload, env, clientIp = "unknown") {
   const providers = buildProviders(env);
   if (!providers.length) {
     console.error("AI 报错：模型/未配置对话服务密钥");
-    throw new ApiError(500, "CONFIG_MISSING", "服务端还没有配置对话模型密钥，请先在 Cloudflare 添加 Secret。");
+    throw new ApiError(500, "CONFIG_MISSING", "服务端还没有配置对话模型密钥，请先在部署环境添加凭据。");
   }
 
   const gender = normalizeGender(payload.gender);
   const username = normalizeName(payload.username);
   const mode = MODES.has(payload.mode) ? payload.mode : "chat";
-  const locale = payload.locale === "en" ? "en" : "zh";
   const text = normalizeText(payload.text);
   const hour = normalizeHour(payload.hour);
   const previous = normalizeText(payload.previous, "");
@@ -297,7 +282,6 @@ export async function handleChat(payload, env, clientIp = "unknown") {
     username,
     hour,
     recentHistory,
-    locale,
   });
 
   const prompt = buildPrompt(
@@ -305,7 +289,6 @@ export async function handleChat(payload, env, clientIp = "unknown") {
     username,
     userText,
     mode === "greeting" ? "" : historyStr,
-    locale,
   );
 
   let data = null;
@@ -318,7 +301,7 @@ export async function handleChat(payload, env, clientIp = "unknown") {
         model: provider.model,
         messages: [{ role: "user", content: prompt }],
         temperature: TEMPERATURE,
-        max_tokens: locale === "en" ? MAX_REPLY_TOKENS_EN : MAX_REPLY_TOKENS,
+        max_tokens: MAX_REPLY_TOKENS,
         stream: false,
       });
       data = await requestProvider(provider, providerBody);
@@ -337,12 +320,12 @@ export async function handleChat(payload, env, clientIp = "unknown") {
   const rawContent = Array.isArray(message?.content)
     ? message.content.map((part) => part?.text || "").join("")
     : message?.content;
-  const reply = cleanReply(rawContent, speaker, names, locale);
-  const tts = locale === "en" && persona.ttsEn ? persona.ttsEn : persona.tts;
+  const reply = cleanReply(rawContent, speaker, names);
+  const tts = persona.tts;
 
   if (!reply) {
     if (mode === "greeting") {
-      const fallback = locale === "en" ? "I've been waiting for you~" : "你终于来啦~";
+      const fallback = "你终于来啦~";
       console.log(`[${speaker}AI]：${fallback}`);
       return { sender: speaker, text: fallback, tts, mode };
     }

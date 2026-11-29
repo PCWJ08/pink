@@ -13,86 +13,25 @@ const setupPage = document.getElementById('setup-page');
 const chatPage = document.getElementById('chat-page');
 const nicknameInput = document.getElementById('nickname-input');
 const enterBtn = document.getElementById('enter-btn');
-const genderBtns = document.querySelectorAll('.gender-btn');
+const genderBtns = document.querySelectorAll('.identity-card');
 const displayName = document.getElementById('display-name');
-const roomSuffix = document.getElementById('room-suffix');
-const langBtns = document.querySelectorAll('[data-lang-btn]');
-const messagesArea = document.getElementById('messages');
-const chatInput = document.getElementById('chat-input');
-const sendBtn = document.getElementById('send-btn');
-const voiceBtn = document.getElementById('voice-btn');
-const toastEl = document.getElementById('toast');
-const installBtn = document.getElementById('install-btn');
-
-const STORAGE_PREFIX = 'pink_room_history_';
-const LANG_KEY = 'pink_language';
-const MAX_LOCAL_HISTORY = 20;
-const MAX_API_HISTORY = 20;
-const IDLE_DELAY_MS = 5000;
-const INTERJECT_DELAY_MS = 1500;
-
-const DICT = {
-  setupEyebrow: ['私享陪伴空间', 'PRIVATE COMPANION'],
-  setupTitle: ['今晚，想和谁说说话？', "Who's on your mind tonight?"],
-  setupSubtitle: ['两个人格，同一屋檐。你开口，回应会自然接上。', 'Two voices, one room. Say something, and the conversation follows.'],
-  setupNote: ['文字或语音 · 无需注册 · 只属于你的房间', 'Text or voice · No sign-up · A room of your own'],
-  setupFormLabel: ['创建你的房间', 'Create your room'],
-  nicknameLabel: ['怎么称呼你', 'What should we call you?'],
-  nicknamePlaceholder: ['输入你的昵称', 'Your name'],
-  nicknameHint: ['最多 8 个字符，仅保存在本机', 'Up to 8 characters, saved on this device only'],
-  genderLabel: ['你的身份', 'Your profile'],
-  male: ['我是男生', "I'm a guy"],
-  maleHint: ['御姐 · 甜妹', 'Emily · Ana'],
-  female: ['我是女生', "I'm a girl"],
-  femaleHint: ['暖男 · 霸总', 'Guy · Christopher'],
-  enter: ['进入房间', 'Enter the room'],
-  install: ['安装到桌面', 'Install on desktop'],
-  privacyNote: ['聊天记录只保存在这台设备', 'Chat history stays on this device'],
-  setupFooter: ['Pink Room · 私享陪伴空间', 'Pink Room · A private companion space'],
-  roomSuffix: [' 的房间', "'s room"],
-  unnamed: ['未命名', 'Unnamed'],
-  banner: ['房间已为你点亮，慢慢说', 'The room is lit. Take your time.'],
-  voiceHold: ['按住说话', 'Hold to talk'],
-  voiceRelease: ['松开结束 (上滑取消)', 'Release to send (swipe up to cancel)'],
-  voiceCancel: ['松开取消', 'Release to cancel'],
-  chatPlaceholder: ['发消息...', 'Message...'],
-  send: ['发送', 'Send'],
-  footer: ['未登录 · 亲署', 'Not signed in · Pink Room'],
-  typing: ['对方正在输入...', 'typing...'],
-  transShow: ['转文字', 'Show text'],
-  transHide: ['收起', 'Hide'],
-  title: ['Pink Room · 专属陪伴', 'Pink Room · Companion'],
-  description: [
-    '一个安静、克制的 AI 陪伴空间，两个人格、同一屋檐、语音往返。',
-    'A quiet, understated AI companion space with two voices, one room, and real conversation.',
-  ],
+const TEXT = {
+  unnamed: '未命名',
+  install: '电脑端 安装到桌面',
+  voiceHold: '按住说话',
+  voiceRelease: '松开结束 (上滑取消)',
+  voiceCancel: '松开取消',
+  typing: '对方正在输入...',
+  transShow: '转文字',
+  transHide: '收起',
 };
-
-let locale = 'zh';
-try {
-  locale = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'zh';
-} catch {
-  locale = 'zh';
-}
 
 function t(key) {
-  const entry = DICT[key];
-  return entry ? entry[locale === 'en' ? 1 : 0] : key;
+  return TEXT[key] || key;
 }
-
-function tr(zh, en) {
-  return locale === 'en' ? en : zh;
-}
-
-const AI_NAME_EN = {
-  '御姐': 'Emily',
-  '甜妹': 'Ana',
-  '暖男': 'Guy',
-  '霸总': 'Christopher',
-};
 
 function displayAiName(name) {
-  return locale === 'en' ? (AI_NAME_EN[name] || name) : name;
+  return name || 'AI';
 }
 
 // 旧记录里 tts.voice 是 female / male，迁移时按角色名回到原来的神经音色。
@@ -108,7 +47,6 @@ let myGender = 'male';
 const state = {
   gender: 'male',
   name: '',
-  locale,
   history: [],
   busy: false,
   token: 0,
@@ -137,59 +75,6 @@ function showToast(text) {
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2600);
-}
-
-function applyLanguage(next = locale) {
-  locale = next === 'en' ? 'en' : 'zh';
-  state.locale = locale;
-
-  try {
-    localStorage.setItem(LANG_KEY, locale);
-  } catch {
-    // ignore storage failures
-  }
-
-  document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
-  document.title = t('title');
-
-  const description = document.querySelector('meta[name="description"]');
-  if (description) description.setAttribute('content', t('description'));
-
-  document.querySelectorAll('[data-i18n]').forEach((element) => {
-    element.textContent = t(element.dataset.i18n);
-  });
-  document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
-    element.setAttribute('placeholder', t(element.dataset.i18nPlaceholder));
-  });
-
-  if (displayName) displayName.textContent = state.name || t('unnamed');
-  if (roomSuffix) roomSuffix.textContent = t('roomSuffix');
-
-  document.querySelectorAll('[data-ai-name]').forEach((element) => {
-    element.textContent = displayAiName(element.dataset.aiName);
-  });
-
-  langBtns.forEach((button) => {
-    const active = button.dataset.langValue === locale;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', active ? 'true' : 'false');
-  });
-
-  if (!voiceBtn.classList.contains('recording') && !voiceBtn.classList.contains('canceling')) {
-    voiceBtn.textContent = t('voiceHold');
-  }
-  voiceBtn.setAttribute('aria-label', t('voiceHold'));
-
-  if (installBtn) installBtn.textContent = t('install');
-  if (typingEl) typingEl.textContent = t('typing');
-
-  document.querySelectorAll('.trans-btn').forEach((button) => {
-    button.textContent = button.dataset.expanded === '1' ? t('transHide') : t('transShow');
-  });
-}
-
-function setLocale(next) {
-  applyLanguage(next);
 }
 
 function historyKey() {
@@ -330,8 +215,8 @@ async function requestJson(path, { method = 'GET', headers = {}, body, timeout =
     });
   } catch (err) {
     const error = new Error(err && err.name === 'AbortError'
-      ? tr('请求超时，请检查网络后重试。', 'Request timed out. Please try again.')
-      : tr('网络连接失败，请稍后重试。', 'Connection failed. Please try again.'));
+      ? '请求超时，请检查网络后重试。'
+      : '网络连接失败，请稍后重试。');
     error.code = err && err.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR';
     throw error;
   } finally {
@@ -348,7 +233,7 @@ async function requestJson(path, { method = 'GET', headers = {}, body, timeout =
   if (!response.ok || !data || data.ok === false) {
     const error = new Error(data && data.error && data.error.message
       ? data.error.message
-      : tr(`请求失败（HTTP ${response.status}）`, `Request failed (HTTP ${response.status})`));
+      : `请求失败（HTTP ${response.status}）`);
 
     error.code = data && data.error && data.error.code
       ? data.error.code
@@ -362,23 +247,17 @@ async function requestJson(path, { method = 'GET', headers = {}, body, timeout =
 /** 聊天室的错误提示：限流/空回复用轻提示，配置错误才显示系统消息。 */
 function showChatError(err) {
   if (err && (err.code === 'UPSTREAM_BUSY' || err.code === 'EMPTY_REPLY')) {
-    showToast(tr('她刚才走神了，再叫她一次吧。', 'She spaced out. Try again.'));
+    showToast('她刚才走神了，再叫她一次吧。');
     return;
   }
 
-  if (locale === 'en') {
-    appendSystemMessage('Something went wrong. Please try again.');
-    return;
-  }
-
-  appendSystemMessage(err && err.message ? err.message : tr('网络开小差了，再试一次吧。', 'Something went wrong. Try again.'));
+  appendSystemMessage(err && err.message ? err.message : '网络开小差了，再试一次吧。');
 }
 
 function requestReply(options = {}) {
   const payload = {
     mode: options.mode || 'chat',
     source: options.source || 'text',
-    locale: state.locale,
     gender: state.gender,
     username: state.name,
     hour: new Date().getHours(),
@@ -400,7 +279,7 @@ function requestReply(options = {}) {
   });
 }
 
-/* ---------------- 4. 神经语音播放（Worker /api/tts） ---------------- */
+/* ---------------- 4. 语音播放（/api/tts） ---------------- */
 
 function pauseLocalAudio() {
   if (!currentAudio) return;
@@ -473,7 +352,7 @@ function playAudioBlob(blob, bubble, dot, audio) {
   player.addEventListener('timeupdate', onTimeUpdate);
   player.addEventListener('error', () => {
     finish();
-    showToast(tr('语音播放失败，先看文字吧。', 'Voice failed. Read the text.'));
+    showToast('语音播放失败，先看文字吧。');
   }, { once: true });
 
   try {
@@ -483,11 +362,11 @@ function playAudioBlob(blob, bubble, dot, audio) {
     player.load();
     player.play().catch(() => {
       finish();
-      showToast(tr('点击后仍未能播放，请检查浏览器是否静音。', 'Playback was blocked. Check your device volume.'));
+      showToast('点击后仍未能播放，请检查浏览器是否静音。');
     });
   } catch {
     finish();
-    showToast(tr('语音播放失败，先看文字吧。', 'Voice failed. Read the text.'));
+    showToast('语音播放失败，先看文字吧。');
   }
 }
 
@@ -506,8 +385,8 @@ async function requestAudio(payload) {
     });
   } catch (err) {
     const error = new Error(err && err.name === 'AbortError'
-      ? tr('语音生成超时，请再点一次。', 'Voice generation timed out. Tap again.')
-      : tr('网络连接失败，请稍后重试。', 'Connection failed. Please try again.'));
+      ? '语音生成超时，请再点一次。'
+      : '网络连接失败，请稍后重试。');
     error.code = err && err.name === 'AbortError' ? 'TTS_TIMEOUT' : 'NETWORK_ERROR';
     throw error;
   } finally {
@@ -524,7 +403,7 @@ async function requestAudio(payload) {
 
     const error = new Error(data && data.error && data.error.message
       ? data.error.message
-      : tr(`语音生成失败（HTTP ${response.status}）`, `Voice generation failed (HTTP ${response.status})`));
+      : `语音生成失败（HTTP ${response.status}）`);
     error.code = data && data.error && data.error.code
       ? data.error.code
       : 'TTS_FAILED';
@@ -534,7 +413,7 @@ async function requestAudio(payload) {
 
   const type = response.headers.get('content-type') || '';
   if (!type.startsWith('audio/')) {
-    throw new Error(tr('语音服务没有返回音频。', 'Voice service returned no audio.'));
+    throw new Error('语音服务没有返回音频。');
   }
 
   return response.blob();
@@ -579,9 +458,9 @@ async function playAiVoice({ text, tts, bubble, dot }) {
     console.error(`AI 报错：TTS/${err && err.message}`);
 
     if (err && err.code === 'TTS_NOT_CONFIGURED') {
-      showToast(tr('语音服务还没配置，先点「转文字」看内容吧。', 'Voice is not configured. Tap Show text.'));
+      showToast('语音服务还没配置，先点「转文字」看内容吧。');
     } else {
-      showToast(tr('语音暂时不可用，先点「转文字」看内容吧。', 'Voice is unavailable. Tap Show text.'));
+      showToast('语音暂时不可用，先点「转文字」看内容吧。');
     }
   }
 }
@@ -655,7 +534,7 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
   bubble.className = 'voice-bubble';
   bubble.tabIndex = 0;
   bubble.setAttribute('role', 'button');
-  bubble.setAttribute('aria-label', tr(`播放 ${displayAiName(sender)} 的语音`, `Play ${displayAiName(sender)}'s voice`));
+  bubble.setAttribute('aria-label', `播放 ${displayAiName(sender)} 的语音`);
 
   const wave = document.createElement('div');
   wave.className = 'wave';
@@ -688,7 +567,7 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
       audio.addEventListener('error', finish, { once: true });
       audio.play().catch(() => {
         finish();
-        showToast(tr('语音播放失败。', 'Voice playback failed.'));
+        showToast('语音播放失败。');
       });
       return;
     }
@@ -742,7 +621,7 @@ function appendUserVoiceBubble(duration, objectUrl, fallbackUrl = '') {
   bubble.className = 'voice-bubble';
   bubble.tabIndex = 0;
   bubble.setAttribute('role', 'button');
-  bubble.setAttribute('aria-label', tr('播放我刚录的语音', 'Play my recording'));
+  bubble.setAttribute('aria-label', '播放我刚录的语音');
 
   const wave = document.createElement('div');
   wave.className = 'wave';
@@ -755,7 +634,7 @@ function appendUserVoiceBubble(duration, objectUrl, fallbackUrl = '') {
 
   bubble.addEventListener('click', () => {
     if (!objectUrl) {
-      showToast(tr('这段录音暂时无法回放。', 'This recording cannot be played.'));
+      showToast('这段录音暂时无法回放。');
       return;
     }
 
@@ -767,7 +646,7 @@ function appendUserVoiceBubble(duration, objectUrl, fallbackUrl = '') {
       audio.src = source;
       audio.load();
       audio.play().catch(() => {
-        showToast(tr('录音回放失败，请检查浏览器是否静音。', 'Recording playback failed. Check your device volume.'));
+        showToast('录音回放失败，请检查浏览器是否静音。');
       });
     };
 
@@ -778,7 +657,7 @@ function appendUserVoiceBubble(duration, objectUrl, fallbackUrl = '') {
         usedFallback = true;
         playSource(fallbackUrl);
       } else {
-        showToast(tr('录音回放失败，请重新录一次。', 'Recording playback failed. Please record again.'));
+        showToast('录音回放失败，请重新录一次。');
       }
     });
 
@@ -1017,7 +896,7 @@ async function ensureMic() {
   if (mediaRecorder) return true;
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-    showToast(tr('当前浏览器不支持录音，请改用文字聊天。', 'This browser does not support recording. Use text chat.'));
+    showToast('当前浏览器不支持录音，请改用文字聊天。');
     return false;
   }
 
@@ -1043,7 +922,7 @@ async function ensureMic() {
     return true;
   } catch (err) {
     console.warn('麦克风获取失败：', err);
-    showToast(tr('麦克风不可用，请允许麦克风权限，或先用文字聊天。', 'Microphone unavailable. Allow access or use text chat.'));
+    showToast('麦克风不可用，请允许麦克风权限，或先用文字聊天。');
     return false;
   }
 }
@@ -1082,11 +961,11 @@ function onRecordingStop() {
 
   if (discardRecording) {
     discardRecording = false;
-    showToast(tr('已取消录音。', 'Recording cancelled.'));
+    showToast('已取消录音。');
     return;
   }
   if (!blob.size) {
-    showToast(tr('没有录到声音，再试一次。', 'No audio was captured. Try again.'));
+    showToast('没有录到声音，再试一次。');
     return;
   }
 
@@ -1098,7 +977,7 @@ function onVoicePressStart(event) {
 
   if (!mediaRecorder) {
     ensureMic().then((ok) => {
-      if (ok) showToast(tr('麦克风已就绪，长按「按住说话」开始录音。', 'Microphone ready. Hold the button to record.'));
+      if (ok) showToast('麦克风已就绪，长按「按住说话」开始录音。');
     });
     return;
   }
@@ -1125,13 +1004,13 @@ function onVoicePressStart(event) {
     } catch (err) {
       console.warn('录音启动失败：', err);
       isLongPress = false;
-      showToast(tr('录音启动失败，请重试。', 'Could not start recording. Try again.'));
+      showToast('录音启动失败，请重试。');
       return;
     }
 
     maxDurationTimer = window.setTimeout(() => {
       if (mediaRecorder && mediaRecorder.state === 'recording') {
-        showToast(tr('已自动结束录音。', 'Recording stopped automatically.'));
+        showToast('已自动结束录音。');
         onVoicePressEnd();
       }
     }, 10000);
@@ -1304,7 +1183,7 @@ async function handleVoiceBlob(blob, duration) {
     if (audioData) addHistory('user', state.name, '', { audio: audioData, duration });
     const objectUrl = URL.createObjectURL(blob);
     appendUserVoiceBubble(duration, objectUrl);
-    showToast(tr('录音处理失败，请再说一次。', 'Audio processing failed. Try again.'));
+    showToast('录音处理失败，请再说一次。');
     state.voiceBusy = false;
     if (ownTyping) showTyping(false);
     return;
@@ -1325,7 +1204,7 @@ async function handleVoiceBlob(blob, duration) {
     const text = String(data.text || '').trim();
     if (!text || text === '（没听清）') {
       if (audioData) addHistory('user', state.name, '', { audio: audioData, duration });
-      showToast(tr('没听清，靠近麦克风再说一次。', 'I did not catch that. Speak closer to the mic.'));
+      showToast('没听清，靠近麦克风再说一次。');
       return;
     }
 
@@ -1336,15 +1215,15 @@ async function handleVoiceBlob(blob, duration) {
     console.error(`AI 报错：识别/${err && err.message}`);
 
     if (err && err.code === 'CONFIG_MISSING') {
-      showToast(tr('语音识别未启用，请检查服务端配置。', 'Speech recognition is not configured.'));
+      showToast('语音识别未启用，请检查服务端配置。');
     } else if (err && err.code === 'ASR_TIMEOUT') {
-      showToast(tr('语音识别超时，请再说一次。', 'Speech recognition timed out. Try again.'));
+      showToast('语音识别超时，请再说一次。');
     } else if (err && err.code === 'ASR_SILENT') {
-      showToast(tr('没有听到声音，靠近麦克风再说一次。', 'I did not hear anything. Speak closer to the mic.'));
+      showToast('没有听到声音，靠近麦克风再说一次。');
     } else if (err && err.code === 'ASR_EMPTY') {
-      showToast(tr('没听清，靠近麦克风再说一次。', 'I did not catch that. Speak closer to the mic.'));
+      showToast('没听清，靠近麦克风再说一次。');
     } else {
-      showToast(tr('语音识别失败，请稍后再试。', 'Speech recognition failed. Try again.'));
+      showToast('语音识别失败，请稍后再试。');
     }
   } finally {
     state.voiceBusy = false;
@@ -1389,6 +1268,45 @@ genderBtns.forEach((button) => {
 });
 
 enterBtn.addEventListener('click', enterRoom);
+
+/* Subtle pointer lighting and card tilt; disabled for touch and reduced motion. */
+function initSetupPointerFx() {
+  const frame = document.querySelector('.setup-frame');
+  const consoleEl = document.querySelector('.console');
+  if (!frame || !consoleEl) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  let frameRequest = 0;
+
+  frame.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' || !setupPage.classList.contains('active')) return;
+    if (frameRequest) return;
+
+    frameRequest = window.requestAnimationFrame(() => {
+      frameRequest = 0;
+      const pageRect = setupPage.getBoundingClientRect();
+      const x = ((event.clientX - pageRect.left) / pageRect.width) * 100;
+      const y = ((event.clientY - pageRect.top) / pageRect.height) * 100;
+      setupPage.style.setProperty('--spot-x', `${x}%`);
+      setupPage.style.setProperty('--spot-y', `${y}%`);
+
+      if (window.matchMedia('(min-width: 901px)').matches) {
+        const cardRect = consoleEl.getBoundingClientRect();
+        const dx = (event.clientX - cardRect.left) / cardRect.width - 0.5;
+        const dy = (event.clientY - cardRect.top) / cardRect.height - 0.5;
+        consoleEl.style.setProperty('--tilt-x', `${(-dy * 2.2).toFixed(2)}deg`);
+        consoleEl.style.setProperty('--tilt-y', `${(dx * 2.8).toFixed(2)}deg`);
+      }
+    });
+  }, { passive: true });
+
+  frame.addEventListener('pointerleave', () => {
+    consoleEl.style.setProperty('--tilt-x', '0deg');
+    consoleEl.style.setProperty('--tilt-y', '0deg');
+  });
+}
+
+initSetupPointerFx();
 
 sendBtn.addEventListener('click', sendTextMessage);
 
@@ -1452,7 +1370,7 @@ function showInstallButton() {
 }
 
 function installHint() {
-  showToast(tr('请用 Chrome / Edge 打开本页，再从地址栏安装。', 'Open this page in Chrome or Edge, then install from the address bar.'));
+  showToast('请用 Chrome / Edge 打开本页，再从地址栏安装。');
 }
 
 window.addEventListener('beforeinstallprompt', (event) => {
@@ -1489,20 +1407,6 @@ window.addEventListener('appinstalled', () => {
 if (isMobile || isStandalone) {
   hideInstallButton();
 }
-
-// Language is chosen on the entry screen only. Delegation keeps this working
-// even if the switch is re-rendered or the page is restored from cache.
-document.addEventListener('click', (event) => {
-  if (!setupPage.classList.contains('active')) return;
-
-  const button = event.target.closest('[data-lang-btn]');
-  if (!button) return;
-
-  const next = button.dataset.langValue === 'en' ? 'en' : 'zh';
-  if (next !== locale) setLocale(next);
-});
-
-applyLanguage(locale);
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch((err) => {

@@ -1,7 +1,7 @@
 /**
- * Cloudflare Worker entry point.
+ * Serverless entry point.
  *
- * One Worker serves four concerns:
+ * One serverless handler serves four concerns:
  *   1. /api/chat  conversation endpoint (primary + fallback)
  *   2. /api/asr   speech recognition
  *   3. /api/tts   speech synthesis
@@ -28,8 +28,8 @@ function buildCorsHeaders(request, env) {
     "access-control-max-age": "86400",
   };
 
-  // 默认放开（方便直接用 Worker 域名访问）；生产环境可把 ALLOWED_ORIGIN
-  // 改成自己的域名，此时只回显白名单里的 Origin。
+  // Open by default for easy preview; set ALLOWED_ORIGIN in production.
+  // The allow-list controls which origins are echoed back.
   if (!configured || configured === "*") {
     headers["access-control-allow-origin"] = "*";
   } else {
@@ -140,7 +140,7 @@ export default {
     // 静态页面、CSS、JS 全部走 Assets；/api/* 由下面的逻辑接管
     if (!url.pathname.startsWith("/api/")) {
       if (!env.ASSETS) {
-        return new Response("静态资源绑定缺失，请检查 wrangler.jsonc 里的 assets 配置。", { status: 500 });
+        return new Response("静态资源绑定缺失，请检查部署配置。", { status: 500 });
       }
       return env.ASSETS.fetch(request);
     }

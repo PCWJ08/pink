@@ -5,7 +5,7 @@
  * returns recognized text. Silent input is rejected before it reaches the
  * upstream service to avoid fabricated transcripts.
  *
- * The recognition credential is read from Cloudflare Secrets.
+ * The recognition credential is read from the deployment environment.
  */
 
 import { ApiError, fetchUpstream, joinUrl, readUpstreamJson } from "./utils.js";

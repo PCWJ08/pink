@@ -1,5 +1,5 @@
 /**
- * Worker 通用工具：统一错误、JSON 响应、带超时的上游请求。
+ * Server utilities: unified errors, JSON responses and timed upstream requests.
  *
  * 所有对外错误都收敛成 ApiError，index.js 负责序列化成
  * { ok:false, error:{ code, message } }，不把上游的原始报错直接抛给浏览器。
@@ -26,7 +26,7 @@ export function joinUrl(base, path) {
 
 /**
  * 带超时的 fetch。
- * Cloudflare Workers 的 fetch 本身没有默认超时，不主动中止可能把请求挂到平台上限。
+ * Runtime fetch has no default deadline; abort explicitly to avoid hanging requests.
  */
 export async function fetchUpstream(url, init, timeoutMs) {
   const controller = new AbortController();
@@ -60,7 +60,7 @@ export async function readUpstreamJson(response, serviceName) {
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
-      throw new ApiError(502, "UPSTREAM_AUTH", `${serviceName} 鉴权失败，请检查 Cloudflare 里配置的 API Key。`);
+      throw new ApiError(502, "UPSTREAM_AUTH", `${serviceName} 鉴权失败，请检查部署环境里的服务凭据。`);
     }
     if (response.status === 404) {
       throw new ApiError(502, "UPSTREAM_NOT_FOUND", `${serviceName} 接口不存在，请检查 Base URL 与模型名。`);
