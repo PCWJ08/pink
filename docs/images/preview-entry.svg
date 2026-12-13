@@ -1,36 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760">
   <defs>
-    <linearGradient id="rose" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#e9a2b4"/>
-      <stop offset="1" stop-color="#b7688a"/>
-    </linearGradient>
+    <radialGradient id="topGlow" cx=".5" cy="0" r="1">
+      <stop offset="0" stop-color="#2b1b26"/>
+      <stop offset="1" stop-color="#110a0d"/>
+    </radialGradient>
   </defs>
-  <rect width="1200" height="760" fill="#07060a"/>
-  <circle cx="980" cy="180" r="300" fill="none" stroke="#e9a2b4" stroke-opacity=".14"/>
-  <circle cx="980" cy="180" r="220" fill="#e9a2b4" fill-opacity=".05"/>
-  <circle cx="980" cy="180" r="9" fill="#e9a2b4"/>
-  <text x="86" y="106" fill="#8e7d83" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" letter-spacing="8">PINK ROOM</text>
-  <text x="86" y="216" fill="#f5ecee" font-family="Songti SC, Noto Serif SC, serif" font-size="82">把心事</text>
-  <text x="86" y="312" fill="#e9a2b4" font-family="Songti SC, Noto Serif SC, serif" font-size="82">说给谁听？</text>
-  <line x1="90" y1="352" x2="248" y2="352" stroke="#e9a2b4" stroke-opacity=".45"/>
-  <text x="86" y="418" fill="#a7959b" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19">两个人格，一盏不灭的灯。</text>
-  <text x="86" y="458" fill="#a7959b" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19">你开口，回应会自然接上。</text>
-  <line x1="86" y1="532" x2="180" y2="532" stroke="#fff" stroke-opacity=".14"/>
-  <text x="200" y="538" fill="#8e7d83" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13" letter-spacing="3">只在你开口时出现</text>
-  <text x="760" y="238" fill="#b09ba3" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="15">开启你的房间</text>
-  <line x1="760" y1="258" x2="1120" y2="258" stroke="#fff" stroke-opacity=".1"/>
-  <text x="760" y="306" fill="#a18d95" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">你的称呼</text>
-  <line x1="760" y1="336" x2="1120" y2="336" stroke="#fff" stroke-opacity=".14"/>
-  <text x="760" y="394" fill="#a18d95" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">选择你的身份</text>
-  <circle cx="768" cy="434" r="8" fill="url(#rose)"/>
-  <text x="800" y="441" fill="#f5ecee" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19">我是男生</text>
-  <text x="800" y="470" fill="#82727a" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">御姐 · 甜妹</text>
-  <line x1="760" y1="498" x2="1120" y2="498" stroke="#fff" stroke-opacity=".08"/>
-  <circle cx="768" cy="536" r="8" fill="none" stroke="#e9a2b4" stroke-opacity=".6"/>
-  <text x="800" y="543" fill="#b9a8ad" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19">我是女生</text>
-  <text x="800" y="572" fill="#82727a" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">暖男 · 霸总</text>
-  <rect x="760" y="622" width="360" height="58" rx="29" fill="#e9a2b4" fill-opacity=".12" stroke="#e9a2b4" stroke-opacity=".34"/>
-  <text x="788" y="659" fill="#f5ecee" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18">推门进去</text>
-  <text x="1088" y="659" fill="#e9a2b4" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18">→</text>
-  <text x="760" y="712" fill="#62555c" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="12">无需注册 · 聊天记录只保存在本机</text>
+  <rect width="1200" height="760" fill="url(#topGlow)"/>
+  <rect x="425" y="130" width="350" height="500" rx="20" fill="#fff" fill-opacity=".05"/>
+  <text x="600" y="205" text-anchor="middle" fill="#ff8eaa" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30">欢迎</text>
+  <text x="600" y="248" text-anchor="middle" fill="#a88b96" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="15">为了给你更好的陪伴，请告诉我...</text>
+  <rect x="465" y="282" width="270" height="50" rx="10" fill="none" stroke="#ff8eaa"/>
+  <text x="600" y="314" text-anchor="middle" fill="#ffc4d6" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="15">你的专属昵称</text>
+  <rect x="465" y="320" width="130" height="44" rx="10" fill="#ff8eaa"/>
+  <text x="530" y="349" text-anchor="middle" fill="#fff" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="15">我是男生</text>
+  <rect x="605" y="320" width="130" height="44" rx="10" fill="none" stroke="#a88b96"/>
+  <text x="670" y="349" text-anchor="middle" fill="#a88b96" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="15">我是女生</text>
+  <rect x="465" y="384" width="270" height="52" rx="12" fill="#ff8eaa"/>
+  <text x="600" y="417" text-anchor="middle" fill="#fff" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="17">开启心动房间</text>
+  <text x="600" y="452" text-anchor="middle" fill="#a88b96" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="12">电脑端 安装到桌面</text>
+  <text x="600" y="560" text-anchor="middle" fill="#8e7d83" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14">两个人格，同一屋檐。</text>
+  <text x="600" y="590" text-anchor="middle" fill="#6f6168" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">你说话，回应会自然接上。</text>
 </svg>
