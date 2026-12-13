@@ -21,13 +21,13 @@
 
 <div align="center">
 
-<img src="docs/images/preview-entry.svg" alt="Pink Room 入场界面" width="780">
+<img src="docs/images/preview-entry.jpg" alt="Pink Room 入场界面" width="390">
 
 <sub><b>入场</b> · 把心事说给谁听？</sub>
 
 <br>
 
-<img src="docs/images/preview-room.svg" alt="Pink Room 聊天房间" width="780">
+<img src="docs/images/preview-room.jpg" alt="Pink Room 聊天房间" width="390">
 
 <sub><b>房间</b> · 角色语音、文字字幕与未读提示</sub>
 
