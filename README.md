@@ -7,7 +7,6 @@
 一个安静、克制的智能陪伴空间。两个人格，同一屋檐，语音往返。
 
 [![在线体验](https://img.shields.io/badge/在线体验-ai.weidenglu.com-ee8da6?style=flat-square&logo=googlechrome&logoColor=white)](https://ai.weidenglu.com)
-[![PWA](https://img.shields.io/badge/桌面端-可安装-5A0FC8?style=flat-square&logo=pwa&logoColor=white)](https://ai.weidenglu.com)
 [![License](https://img.shields.io/badge/License-MIT-ee8da6?style=flat-square)](LICENSE)
 
 </div>
@@ -20,7 +19,23 @@
 
 **在线体验**：<https://ai.weidenglu.com>
 
-## 夜里会发生什么
+<div align="center">
+
+<img src="docs/images/preview-entry.svg" alt="Pink Room 入场界面" width="820">
+
+<sub><b>入场</b> · 把心事说给谁听？</sub>
+
+<br>
+
+<img src="docs/images/preview-room.svg" alt="Pink Room 聊天房间" width="820">
+
+<sub><b>房间</b> · 语音气泡、文字字幕与未读提示</sub>
+
+</div>
+
+<br>
+
+## 玩法
 
 | | |
 |---|---|
@@ -35,7 +50,7 @@
 
 ### 一盏不灭的灯
 
-入场页是一间午夜会客厅：深色背景、低对比粉光、细网格与缓慢漂浮的微尘。标题、称呼、身份卡与推门按钮形成一条安静的动线，不催促，但让人想走进去。
+入场页是一间午夜房间：黑色底、低对比粉光、细网格与大幅留白。标题、称呼、身份与推门按钮形成一条安静的动线，不催促，也不喧闹。
 
 ### 两个人格
 
@@ -49,19 +64,9 @@
 
 聊天记录与录音只保存在浏览器本地，不会写入服务端数据库。换一台设备，就从一间新的房间开始。
 
-## 运行
-
-```bash
-npm install
-npm run dev
-```
-
-生产环境需要配置对话与语音服务凭据。凭据只放在部署平台的环境变量中，不进入仓库。
-
 ## 说明
 
-- 角色由语言模型实时生成，不代表任何真实人物，也不构成情感或心理建议。
-- 语音与对话均由服务端完成，前端不内置模型。
+- 角色为虚构设定，不代表任何真实人物，也不构成情感或心理建议。
 - 上游服务波动时，界面会保留文字内容，不会退回机械朗读。
 
 <br>

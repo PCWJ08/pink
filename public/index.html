@@ -3,48 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#08070a">
-    <meta name="description" content="一个安静、克制的 AI 陪伴空间，两个人格，同一屋檐。">
+    <meta name="theme-color" content="#07060a">
+    <meta name="description" content="一个安静、克制的智能陪伴空间，两个人格，同一屋檐。">
     <title>Pink Room · 专属陪伴</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
-    <link rel="stylesheet" href="/theme.css?v=20261129c">
+    <link rel="stylesheet" href="/theme.css?v=20261130a">
 </head>
 <body>
     <div id="setup-page" class="page active">
         <div class="scene" aria-hidden="true">
-            <div class="scene-aurora aurora-a"></div>
-            <div class="scene-aurora aurora-b"></div>
+            <div class="scene-glow"></div>
             <div class="scene-grid"></div>
             <div class="scene-spot"></div>
-            <div class="scene-dust">
-                <i style="--x: 12%; --y: 28%; --d: 0s; --s: 2px"></i>
-                <i style="--x: 23%; --y: 72%; --d: 1.6s; --s: 1px"></i>
-                <i style="--x: 38%; --y: 17%; --d: 3.1s; --s: 2px"></i>
-                <i style="--x: 57%; --y: 82%; --d: 4.4s; --s: 1px"></i>
-                <i style="--x: 68%; --y: 36%; --d: 2.2s; --s: 2px"></i>
-                <i style="--x: 84%; --y: 64%; --d: 5.3s; --s: 1px"></i>
-                <i style="--x: 91%; --y: 18%; --d: 3.8s; --s: 2px"></i>
-                <i style="--x: 46%; --y: 54%; --d: 6.1s; --s: 1px"></i>
-            </div>
             <div class="scene-vignette"></div>
         </div>
 
         <div class="setup-frame">
             <header class="masthead">
-                <div class="brand" aria-label="Pink Room">
-                    <span class="brand-mark"><span></span></span>
-                    <span class="brand-word">PINK ROOM</span>
+                <div class="brand">
+                    <span class="brand-mark"></span>
+                    <span>PINK ROOM</span>
                 </div>
-                <div class="masthead-note">午夜 · 私享空间</div>
+                <div class="masthead-note">未登录 · 夜间</div>
             </header>
 
             <main class="setup-stage">
                 <section class="hero">
-                    <div class="hero-index">
-                        <span>01</span>
-                        <span>今晚</span>
-                    </div>
+                    <p class="hero-kicker">私享 · 夜间 · 不催促</p>
                     <h1>
                         <span class="hero-line">把心事</span>
                         <span class="hero-line hero-strong">说给谁听？</span>
@@ -58,9 +44,8 @@
                 </section>
 
                 <section class="console">
-                    <div class="console-glow" aria-hidden="true"></div>
                     <div class="console-head">
-                        <span class="console-index">02</span>
+                        <span class="console-index">01</span>
                         <span class="console-title">开启你的房间</span>
                         <span class="console-status"><i></i>待启</span>
                     </div>
@@ -75,30 +60,26 @@
                     <p class="field-label identity-label">选择你的身份</p>
                     <div class="identity-grid">
                         <button type="button" class="identity-card active" data-gender="male">
-                            <span class="identity-aura tone-rose" aria-hidden="true">
-                                <i></i><i></i><i></i>
-                            </span>
+                            <span class="identity-mark"></span>
                             <span class="identity-text">
                                 <strong>我是男生</strong>
                                 <small>御姐 · 甜妹</small>
                             </span>
-                            <span class="identity-check" aria-hidden="true"></span>
+                            <span class="identity-arrow">→</span>
                         </button>
                         <button type="button" class="identity-card" data-gender="female">
-                            <span class="identity-aura tone-violet" aria-hidden="true">
-                                <i></i><i></i><i></i>
-                            </span>
+                            <span class="identity-mark"></span>
                             <span class="identity-text">
                                 <strong>我是女生</strong>
                                 <small>暖男 · 霸总</small>
                             </span>
-                            <span class="identity-check" aria-hidden="true"></span>
+                            <span class="identity-arrow">→</span>
                         </button>
                     </div>
 
                     <button type="button" id="enter-btn" disabled>
                         <span>推门进去</span>
-                        <span class="enter-arrow" aria-hidden="true">→</span>
+                        <span class="enter-arrow">→</span>
                     </button>
                     <button type="button" id="install-btn" class="install-btn" hidden>电脑端 安装到桌面</button>
                     <p class="privacy">无需注册 · 聊天记录只保存在本机</p>
@@ -119,6 +100,7 @@
         <header class="topbar">
             <div class="topbar-brand">PINK ROOM</div>
             <div class="topbar-title"><span id="display-name">未命名</span><span id="room-suffix"> 的房间</span></div>
+            <div class="topbar-meta">未登录 · 夜间</div>
         </header>
 
         <div class="system-banner">房间已为你点亮，慢慢说</div>
@@ -138,6 +120,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script src="/app.js?v=20261129c" defer></script>
+    <script src="/app.js?v=20261130a" defer></script>
 </body>
 </html>
