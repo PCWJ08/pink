@@ -9,7 +9,7 @@
  * 前端只显示文字，不会退回机械的浏览器 speechSynthesis。
  */
 
-import { synthesizeEdge } from "./edge-tts.js";
+import { synthesizeVoice } from "./voice-engine.js";
 import { ApiError } from "./utils.js";
 
 const DEFAULT_VOICE = "zh-CN-XiaoyiNeural";
@@ -54,7 +54,7 @@ export async function handleTts(payload, env) {
   // Edge 端点是共享出口，偶发 429 / 连接抖动；重试一次可降低失败率，同时避免用户等太久。
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
-      const audio = await synthesizeEdge(input);
+      const audio = await synthesizeVoice(input);
       if (!audio || !audio.byteLength) {
         throw new Error("Edge TTS 没有返回音频。");
       }
