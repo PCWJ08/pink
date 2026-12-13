@@ -2,7 +2,7 @@
 
 /* ============================================================
    Pink Room client runtime
-   - Room setup, message rendering, recording and playback
+   - Room setup, message rendering and playback
    - All network traffic uses same-origin API endpoints
    - Recent conversation context is kept in localStorage
    ============================================================ */
@@ -18,7 +18,6 @@ const displayName = document.getElementById('display-name');
 const messagesArea = document.getElementById('messages');
 const chatInput = document.getElementById('chat-input');
 const sendBtn = document.getElementById('send-btn');
-const voiceBtn = document.getElementById('voice-btn');
 const toastEl = document.getElementById('toast');
 const installBtn = document.getElementById('install-btn');
 
@@ -30,9 +29,6 @@ const INTERJECT_DELAY_MS = 1500;
 const TEXT = {
   unnamed: '未命名',
   install: '电脑端 安装到桌面',
-  voiceHold: '按住说话',
-  voiceRelease: '松开结束 (上滑取消)',
-  voiceCancel: '松开取消',
   typing: '对方正在输入...',
   transShow: '转文字',
   transHide: '收起',
@@ -65,7 +61,6 @@ const state = {
   queue: [],
   queueRunning: false,
   idleTimer: null,
-  voiceBusy: false,
 };
 
 let typingEl = null;
@@ -93,7 +88,7 @@ function historyKey() {
   return `${STORAGE_PREFIX}${state.gender}_${state.name}`;
 }
 
-/** 兼容旧版本地记录：用户语音保留原始录音，AI 语音保留文字与朗读参数。 */
+/** 兼容旧版本地记录：保留文字与 AI 语音参数，不再展示旧录音。 */
 function normalizeHistoryItem(item) {
   if (!item || typeof item !== 'object') return null;
 
@@ -103,21 +98,10 @@ function normalizeHistoryItem(item) {
   if (!role && item.sender) role = item.sender === state.name ? 'user' : 'ai';
   if (!role) return null;
 
-  const audio = typeof item.audio === 'string' && item.audio.startsWith('data:audio/')
-    ? item.audio
-    : '';
-
-  if (!text && !audio) return null;
+  if (!text) return null;
 
   const name = role === 'user' ? state.name : String(item.name || item.sender || 'AI');
   const normalized = { role, name, text };
-
-  if (audio) {
-    normalized.audio = audio;
-    if (role === 'user') {
-      normalized.duration = Math.max(1, Math.min(10, Number(item.duration) || 2));
-    }
-  }
 
   // 新的记录带神经音色参数，刷新后 AI 消息仍以语音气泡显示
   if (role === 'ai' && item.tts && typeof item.tts === 'object') {
@@ -165,31 +149,8 @@ function saveHistory() {
 
   try {
     localStorage.setItem(key, JSON.stringify(items));
-    return;
   } catch {
-    // 配额不足时从最旧的语音开始释放，优先保留文字
-  }
-
-  for (let i = 0; i < items.length; i += 1) {
-    if (!items[i].audio) continue;
-
-    delete items[i].audio;
-
-    try {
-      localStorage.setItem(key, JSON.stringify(items));
-      return;
-    } catch {
-      // 继续释放下一条语音
-    }
-  }
-
-  try {
-    localStorage.setItem(
-      key,
-      JSON.stringify(items.map(({ audio, ...rest }) => rest)),
-    );
-  } catch {
-    // 仍然放不下就放弃本轮缓存，不影响当前聊天
+    // 存储不可用时保留当前会话，不影响聊天
   }
 }
 
@@ -314,18 +275,35 @@ function stopAudio() {
 
 let silentAudioUrl = '';
 
-/** 生成一段很短的静音 WAV，用于在用户点击的同一个手势里解锁移动端音频。 */
-function getSilentAudioUrl() {
-  if (silentAudioUrl) return silentAudioUrl;
+/** 生成一段极短的静音片段，用于解锁移动端音频播放。 */
+function encodeSilentWav() {
+  const samples = 800;
+  const buffer = new ArrayBuffer(44 + samples * 2);
+  const view = new DataView(buffer);
 
-  const length = 800;
-  const silentBuffer = {
-    numberOfChannels: 1,
-    length,
-    getChannelData: () => new Float32Array(length),
+  const writeText = (offset, text) => {
+    for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
   };
 
-  silentAudioUrl = URL.createObjectURL(encodeWav(silentBuffer));
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + samples * 2, true);
+  writeText(8, 'WAVE');
+  writeText(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000 * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, samples * 2, true);
+
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+function getSilentAudioUrl() {
+  if (!silentAudioUrl) silentAudioUrl = URL.createObjectURL(encodeSilentWav());
   return silentAudioUrl;
 }
 
@@ -618,99 +596,6 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
   scrollToBottom();
 }
 
-function appendUserVoiceBubble(duration, objectUrl, fallbackUrl = '') {
-  const msgDiv = document.createElement('div');
-  msgDiv.className = 'msg user';
-
-  const nameDiv = document.createElement('div');
-  nameDiv.className = 'sender-name';
-  nameDiv.textContent = state.name;
-
-  const rowDiv = document.createElement('div');
-  rowDiv.className = 'bubble-row';
-
-  const bubble = document.createElement('div');
-  bubble.className = 'voice-bubble';
-  bubble.tabIndex = 0;
-  bubble.setAttribute('role', 'button');
-  bubble.setAttribute('aria-label', '播放我刚录的语音');
-
-  const wave = document.createElement('div');
-  wave.className = 'wave';
-  wave.innerHTML = '<span></span><span></span><span></span>';
-
-  const durationEl = document.createElement('span');
-  durationEl.textContent = `${duration}"`;
-
-  bubble.append(wave, durationEl);
-
-  bubble.addEventListener('click', () => {
-    if (!objectUrl) {
-      showToast('这段录音暂时无法回放。');
-      return;
-    }
-
-    stopAudio();
-    const audio = new Audio();
-    let usedFallback = false;
-    let recovering = false;
-
-    const recoverAsWav = async () => {
-      if (recovering) return;
-      recovering = true;
-      try {
-        const response = await fetch(objectUrl);
-        const raw = await response.blob();
-        const wav = await blobToWav(raw);
-        const recoveredUrl = URL.createObjectURL(wav);
-        audio.src = recoveredUrl;
-        audio.load();
-        await audio.play();
-      } catch {
-        showToast('录音回放失败，请重新录一次。');
-      }
-    };
-
-    const playSource = (source) => {
-      audio.src = source;
-      audio.load();
-      audio.play().catch(() => {
-        if (!usedFallback && fallbackUrl && fallbackUrl !== objectUrl) {
-          usedFallback = true;
-          playSource(fallbackUrl);
-          return;
-        }
-        recoverAsWav();
-      });
-    };
-
-    audio.preload = 'auto';
-    audio.volume = 1;
-    audio.addEventListener('error', () => {
-      if (!usedFallback && fallbackUrl && fallbackUrl !== objectUrl) {
-        usedFallback = true;
-        playSource(fallbackUrl);
-      } else {
-        recoverAsWav();
-      }
-    });
-
-    currentAudio = audio;
-    playSource(objectUrl);
-  });
-  bubble.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      bubble.click();
-    }
-  });
-
-  rowDiv.appendChild(bubble);
-  msgDiv.append(nameDiv, rowDiv);
-  messagesArea.appendChild(msgDiv);
-  scrollToBottom();
-}
-
 function renderHistory() {
   state.history.forEach((item) => {
     if (item.role === 'ai' && item.audio) {
@@ -720,11 +605,6 @@ function renderHistory() {
 
     if (item.role === 'ai' && item.tts) {
       appendAiVoiceBubble(item.name, item.text, item.tts, false);
-      return;
-    }
-
-    if (item.role === 'user' && item.audio) {
-      appendUserVoiceBubble(item.duration || 2, item.audio);
       return;
     }
 
@@ -749,8 +629,8 @@ function wait(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function enqueueTurn(text, source = 'text', audio = '', duration = 0) {
-  state.queue.push({ text, source, audio, duration });
+function enqueueTurn(text, source = 'text') {
+  state.queue.push({ text, source });
   runQueue();
 }
 
@@ -776,8 +656,8 @@ async function runQueue() {
 }
 
 async function runChatTurn(turn) {
-  const { text, source, audio, duration } = turn;
-  addHistory('user', state.name, text, source === 'voice' && audio ? { audio, duration } : undefined);
+  const { text, source } = turn;
+  addHistory('user', state.name, text);
 
   const token = ++state.token;
   setBusy(true);
@@ -833,13 +713,13 @@ function resetIdleTimer() {
   clearTimeout(state.idleTimer);
   state.idleTimer = null;
 
-  if (!state.name || state.voiceBusy) return;
+  if (!state.name) return;
 
   state.idleTimer = window.setTimeout(runIdle, IDLE_DELAY_MS);
 }
 
 async function runIdle() {
-  if (!state.name || state.busy || state.queueRunning || state.voiceBusy || state.queue.length) return;
+  if (!state.name || state.busy || state.queueRunning || state.queue.length) return;
 
   // 页面不可见时不发起模型请求，等回到前台再继续
   if (document.visibilityState !== 'visible') return;
@@ -907,379 +787,6 @@ async function sendGreeting() {
   }
 }
 
-/* ---------------- 9. 录音与语音转文字 ---------------- */
-
-let mediaStream = null;
-let mediaRecorder = null;
-let audioChunks = [];
-let pressTimer = null;
-let pressStartTime = 0;
-let isLongPress = false;
-let isCanceling = false;
-let startY = 0;
-let discardRecording = false;
-let maxDurationTimer = null;
-
-function pickAudioMime() {
-  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-  if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') return '';
-  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
-}
-
-async function ensureMic() {
-  if (mediaRecorder) return true;
-
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-    showToast('当前浏览器不支持录音，请改用文字聊天。');
-    return false;
-  }
-
-  try {
-    mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-
-    const mimeType = pickAudioMime();
-    const options = { audioBitsPerSecond: 64000 };
-    if (mimeType) options.mimeType = mimeType;
-
-    try {
-      mediaRecorder = new MediaRecorder(mediaStream, options);
-    } catch {
-      mediaRecorder = new MediaRecorder(mediaStream);
-    }
-
-    mediaRecorder.addEventListener('dataavailable', (event) => {
-      if (event.data && event.data.size > 0) audioChunks.push(event.data);
-    });
-    mediaRecorder.addEventListener('stop', onRecordingStop);
-    return true;
-  } catch (err) {
-    console.warn('麦克风获取失败：', err);
-    showToast('麦克风不可用，请允许麦克风权限，或先用文字聊天。');
-    return false;
-  }
-}
-
-/** 释放麦克风；iOS 切后台再回来时，原来的 MediaStream 可能已经失效。 */
-function releaseMic() {
-  clearTimeout(maxDurationTimer);
-  maxDurationTimer = null;
-
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
-    discardRecording = true;
-    try {
-      mediaRecorder.stop();
-    } catch {
-      // ignore
-    }
-  }
-  if (mediaStream) {
-    mediaStream.getTracks().forEach((track) => track.stop());
-  }
-  mediaStream = null;
-  mediaRecorder = null;
-  audioChunks = [];
-}
-
-function onRecordingStop() {
-  clearTimeout(maxDurationTimer);
-  maxDurationTimer = null;
-
-  const duration = Math.max(1, Math.min(10, Math.round((Date.now() - pressStartTime) / 1000)));
-  const mimeType = (mediaRecorder && mediaRecorder.mimeType)
-    || (audioChunks[0] && audioChunks[0].type)
-    || 'audio/webm';
-  const blob = new Blob(audioChunks, { type: mimeType });
-  audioChunks = [];
-
-  if (discardRecording) {
-    discardRecording = false;
-    showToast('已取消录音。');
-    return;
-  }
-  if (!blob.size) {
-    showToast('没有录到声音，再试一次。');
-    return;
-  }
-
-  handleVoiceBlob(blob, duration);
-}
-
-function onVoicePressStart(event) {
-  if (event.pointerType === 'mouse' && event.button !== 0) return;
-
-  if (!mediaRecorder) {
-    ensureMic().then((ok) => {
-      if (ok) showToast('麦克风已就绪，长按「按住说话」开始录音。');
-    });
-    return;
-  }
-
-  startY = event.clientY || 0;
-  isCanceling = false;
-
-  // 先绑结束事件：短按（<180ms）也能清掉定时器，不会误触发录音
-  document.addEventListener('pointermove', onVoicePressMove);
-  document.addEventListener('pointerup', onVoicePressEnd);
-  document.addEventListener('pointercancel', onVoicePressEnd);
-
-  pressTimer = window.setTimeout(() => {
-    isLongPress = true;
-    pressStartTime = Date.now();
-    audioChunks = [];
-
-    // 录音期间暂停冷场主动说话，避免 AI 抢先回复与用户无关的话题。
-    clearTimeout(state.idleTimer);
-    state.idleTimer = null;
-
-    try {
-      mediaRecorder.start();
-    } catch (err) {
-      console.warn('录音启动失败：', err);
-      isLongPress = false;
-      showToast('录音启动失败，请重试。');
-      return;
-    }
-
-    maxDurationTimer = window.setTimeout(() => {
-      if (mediaRecorder && mediaRecorder.state === 'recording') {
-        showToast('已自动结束录音。');
-        onVoicePressEnd();
-      }
-    }, 10000);
-
-    voiceBtn.textContent = t('voiceRelease');
-    voiceBtn.classList.add('recording');
-    chatInput.blur();
-  }, 180);
-}
-
-function onVoicePressMove(event) {
-  if (!isLongPress) return;
-  if (event.cancelable) event.preventDefault();
-
-  const currentY = event.clientY || 0;
-  const deltaY = startY - currentY;
-
-  if (deltaY > 40) {
-    if (!isCanceling) {
-      isCanceling = true;
-      voiceBtn.classList.remove('recording');
-      voiceBtn.classList.add('canceling');
-      voiceBtn.textContent = t('voiceCancel');
-    }
-  } else if (isCanceling) {
-    isCanceling = false;
-    voiceBtn.classList.add('recording');
-    voiceBtn.classList.remove('canceling');
-    voiceBtn.textContent = t('voiceRelease');
-  }
-}
-
-function onVoicePressEnd(event) {
-  clearTimeout(pressTimer);
-  clearTimeout(maxDurationTimer);
-  maxDurationTimer = null;
-
-  document.removeEventListener('pointermove', onVoicePressMove);
-  document.removeEventListener('pointerup', onVoicePressEnd);
-  document.removeEventListener('pointercancel', onVoicePressEnd);
-
-  // pointercancel 通常来自来电、切后台等系统行为，直接丢弃这段录音
-  const shouldDiscard = isCanceling || (event && event.type === 'pointercancel');
-
-  if (isLongPress && mediaRecorder && mediaRecorder.state === 'recording') {
-    discardRecording = shouldDiscard;
-    voiceBtn.classList.remove('recording', 'canceling');
-    voiceBtn.textContent = t('voiceHold');
-    try {
-      mediaRecorder.stop();
-    } catch {
-      // ignore
-    }
-  }
-
-  isLongPress = false;
-  isCanceling = false;
-}
-
-/** Keep the original recording for playback; resample a mono WAV for recognition. */
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error || new Error('读取录音失败'));
-    reader.readAsDataURL(blob);
-  });
-}
-
-function encodeWav(audioBuffer) {
-  const channels = Math.max(1, audioBuffer.numberOfChannels);
-  const length = audioBuffer.length;
-  const mono = new Float32Array(length);
-
-  for (let channel = 0; channel < channels; channel += 1) {
-    const data = audioBuffer.getChannelData(channel);
-    for (let i = 0; i < length; i += 1) {
-      mono[i] += data[i] / channels;
-    }
-  }
-
-  // Lift quiet phone recordings into a comfortable range without touching silence.
-  let peak = 0;
-  for (let i = 0; i < mono.length; i += 1) {
-    const abs = Math.abs(mono[i]);
-    if (abs > peak) peak = abs;
-  }
-  if (peak > 0.005 && peak < 0.6) {
-    const gain = Math.min(4, 0.8 / peak);
-    for (let i = 0; i < mono.length; i += 1) mono[i] *= gain;
-  }
-
-  const buffer = new ArrayBuffer(44 + mono.length * 2);
-  const view = new DataView(buffer);
-  const writeString = (offset, value) => {
-    for (let i = 0; i < value.length; i += 1) {
-      view.setUint8(offset + i, value.charCodeAt(i));
-    }
-  };
-
-  writeString(0, 'RIFF');
-  view.setUint32(4, 36 + mono.length * 2, true);
-  writeString(8, 'WAVE');
-  writeString(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, 16000, true);
-  view.setUint32(28, 16000 * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeString(36, 'data');
-  view.setUint32(40, mono.length * 2, true);
-
-  for (let i = 0; i < mono.length; i += 1) {
-    const sample = Math.max(-1, Math.min(1, mono[i]));
-    view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-  }
-
-  return new Blob([buffer], { type: 'audio/wav' });
-}
-
-async function blobToWav(blob) {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (!AudioCtx || !OfflineCtx) {
-    throw new Error('当前浏览器不支持音频转码。');
-  }
-
-  const raw = await blob.arrayBuffer();
-  const ctx = new AudioCtx();
-
-  try {
-    const decoded = await new Promise((resolve, reject) => {
-      ctx.decodeAudioData(raw.slice(0), resolve, reject);
-    });
-
-    if (!decoded.length || !decoded.duration) {
-      throw new Error('录音内容为空。');
-    }
-
-    const targetRate = 16000;
-    const frames = Math.max(1, Math.ceil(decoded.duration * targetRate));
-    const offline = new OfflineCtx(1, frames, targetRate);
-    const source = offline.createBufferSource();
-    source.buffer = decoded;
-    source.connect(offline.destination);
-    source.start(0);
-
-    return encodeWav(await offline.startRendering());
-  } finally {
-    if (typeof ctx.close === 'function' && ctx.state !== 'closed') {
-      ctx.close().catch(() => {});
-    }
-  }
-}
-
-async function handleVoiceBlob(blob, duration) {
-  // 语音识别期间不要让冷场 AI 抢先说话，否则会出现“AI 回复与用户无关”。
-  clearTimeout(state.idleTimer);
-  state.idleTimer = null;
-  state.voiceBusy = true;
-
-  const ownTyping = !state.busy && !state.queueRunning;
-  if (ownTyping) showTyping(true);
-
-  let audioData = '';
-  try {
-    audioData = await blobToDataUrl(blob);
-  } catch (err) {
-    console.error(`AI 报错：识别/${err && err.message}`);
-  }
-
-  let wav;
-  let playbackData = audioData;
-  try {
-    // Normalize the recording to a mono WAV for recognition and local playback.
-    // This also avoids container playback issues on some mobile browsers.
-    wav = await blobToWav(blob);
-    playbackData = await blobToDataUrl(wav).catch(() => audioData);
-  } catch (err) {
-    console.error(`AI 报错：识别/${err && err.message}`);
-    if (audioData) addHistory('user', state.name, '', { audio: audioData, duration });
-    const objectUrl = URL.createObjectURL(blob);
-    appendUserVoiceBubble(duration, objectUrl);
-    showToast('录音处理失败，请再说一次。');
-    state.voiceBusy = false;
-    if (ownTyping) showTyping(false);
-    resetIdleTimer();
-    return;
-  }
-
-  const playbackUrl = URL.createObjectURL(wav);
-  const originalUrl = URL.createObjectURL(blob);
-  appendUserVoiceBubble(duration, playbackUrl, originalUrl);
-
-  try {
-    const data = await requestJson('/api/asr', {
-      method: 'POST',
-      headers: { 'content-type': 'audio/wav' },
-      body: wav,
-      timeout: 45000,
-    });
-
-    const text = String(data.text || '').trim();
-    if (!text || text === '（没听清）') {
-      if (playbackData) addHistory('user', state.name, '', { audio: playbackData, duration });
-      showToast('没听清，靠近麦克风再说一次。');
-      return;
-    }
-
-    state.voiceBusy = false;
-    enqueueTurn(text, 'voice', playbackData, duration);
-  } catch (err) {
-    if (playbackData) addHistory('user', state.name, '', { audio: playbackData, duration });
-    console.error(`AI 报错：识别/${err && err.message}`);
-
-    if (err && err.code === 'CONFIG_MISSING') {
-      showToast('语音识别未启用，请检查服务端配置。');
-    } else if (err && err.code === 'ASR_TIMEOUT') {
-      showToast('语音识别超时，请再说一次。');
-    } else if (err && err.code === 'ASR_SILENT') {
-      showToast('没有听到声音，靠近麦克风再说一次。');
-    } else if (err && err.code === 'ASR_EMPTY') {
-      showToast('没听清，靠近麦克风再说一次。');
-    } else {
-      showToast('语音识别失败，请稍后再试。');
-    }
-  } finally {
-    state.voiceBusy = false;
-    if (ownTyping && !state.busy && !state.queueRunning) showTyping(false);
-    if (state.name) resetIdleTimer();
-  }
-}
-
 /* ---------------- 10. 入场与事件绑定 ---------------- */
 
 function enterRoom() {
@@ -1300,7 +807,6 @@ function enterRoom() {
   renderHistory();
   scrollToBottom();
 
-  ensureMic();
   sendGreeting();
 }
 
@@ -1318,45 +824,6 @@ genderBtns.forEach((button) => {
 
 enterBtn.addEventListener('click', enterRoom);
 
-/* Subtle pointer lighting and card tilt; disabled for touch and reduced motion. */
-function initSetupPointerFx() {
-  const frame = document.querySelector('.setup-frame');
-  const consoleEl = document.querySelector('.console');
-  if (!frame || !consoleEl) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-  let frameRequest = 0;
-
-  frame.addEventListener('pointermove', (event) => {
-    if (event.pointerType === 'touch' || !setupPage.classList.contains('active')) return;
-    if (frameRequest) return;
-
-    frameRequest = window.requestAnimationFrame(() => {
-      frameRequest = 0;
-      const pageRect = setupPage.getBoundingClientRect();
-      const x = ((event.clientX - pageRect.left) / pageRect.width) * 100;
-      const y = ((event.clientY - pageRect.top) / pageRect.height) * 100;
-      setupPage.style.setProperty('--spot-x', `${x}%`);
-      setupPage.style.setProperty('--spot-y', `${y}%`);
-
-      if (window.matchMedia('(min-width: 901px)').matches) {
-        const cardRect = consoleEl.getBoundingClientRect();
-        const dx = (event.clientX - cardRect.left) / cardRect.width - 0.5;
-        const dy = (event.clientY - cardRect.top) / cardRect.height - 0.5;
-        consoleEl.style.setProperty('--tilt-x', `${(-dy * 2.2).toFixed(2)}deg`);
-        consoleEl.style.setProperty('--tilt-y', `${(dx * 2.8).toFixed(2)}deg`);
-      }
-    });
-  }, { passive: true });
-
-  frame.addEventListener('pointerleave', () => {
-    consoleEl.style.setProperty('--tilt-x', '0deg');
-    consoleEl.style.setProperty('--tilt-y', '0deg');
-  });
-}
-
-initSetupPointerFx();
-
 sendBtn.addEventListener('click', sendTextMessage);
 
 chatInput.addEventListener('keydown', (event) => {
@@ -1370,8 +837,6 @@ chatInput.addEventListener('input', () => {
   sendBtn.style.display = chatInput.value.trim() ? 'block' : 'none';
 });
 
-voiceBtn.addEventListener('pointerdown', onVoicePressStart);
-
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') {
     clearTimeout(state.idleTimer);
@@ -1379,18 +844,11 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
 
-  // 回到前台：iOS 可能已经回收麦克风轨道，释放后下次长按会重新申请
-  const track = mediaStream && mediaStream.getAudioTracks()[0];
-  if (!track || track.readyState === 'ended') {
-    releaseMic();
-  }
-
   if (state.name && !state.busy) resetIdleTimer();
 });
 
 window.addEventListener('pagehide', () => {
   stopAudio();
-  releaseMic();
 });
 
 /* ---------------- 11. 安装到桌面与离线缓存 ---------------- */

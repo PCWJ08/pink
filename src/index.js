@@ -1,17 +1,15 @@
 /**
  * Serverless entry point.
  *
- * One serverless handler serves four concerns:
+ * One serverless handler serves three concerns:
  *   1. /api/chat  conversation endpoint (primary + fallback)
- *   2. /api/asr   speech recognition
- *   3. /api/tts   speech synthesis
- *   4. everything else is served from the static asset directory
+ *   2. /api/tts   speech synthesis
+ *   3. everything else is served from the static asset directory
  *
  * The service is stateless: conversation context is held by the client and sent
  * with each request. No database, queue or session store is required.
  */
 
-import { handleAsr } from "./asr.js";
 import { handleChat } from "./chat.js";
 import { handleTts } from "./tts.js";
 import { ApiError } from "./utils.js";
@@ -105,7 +103,7 @@ function mobileManifestResponse() {
   return new Response(JSON.stringify({
     name: "Pink Room 专属陪伴",
     short_name: "Pink Room",
-    description: "一个会主动开口的 AI 陪聊室，两个人格、同一屋檐、语音往返。",
+    description: "一个会主动开口的陪伴空间，两个人格、同一屋檐、语音往返。",
     lang: "zh-CN",
     id: "/",
     start_url: "/",
@@ -127,7 +125,7 @@ function mobileManifestResponse() {
 export default {
   /**
    * @param {Request} request
-   * @param {{ASSETS?:{fetch:Function}, ZHIPU_API_KEY?:string, SILICONFLOW_API_KEY?:string, LLM_PRIMARY_API_KEY?:string, LLM_FALLBACK_API_KEY?:string, LLM_PRIMARY_BASE_URL?:string, LLM_PRIMARY_MODEL?:string, LLM_FALLBACK_BASE_URL?:string, LLM_FALLBACK_MODEL?:string, ASR_BASE_URL?:string, ASR_MODEL?:string, ALLOWED_ORIGIN?:string}} env
+   * @param {{ASSETS?:{fetch:Function}, ZHIPU_API_KEY?:string, SILICONFLOW_API_KEY?:string, LLM_PRIMARY_API_KEY?:string, LLM_FALLBACK_API_KEY?:string, LLM_PRIMARY_BASE_URL?:string, LLM_PRIMARY_MODEL?:string, LLM_FALLBACK_BASE_URL?:string, LLM_FALLBACK_MODEL?:string, ALLOWED_ORIGIN?:string}} env
    */
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -165,7 +163,6 @@ export default {
               (env.ZHIPU_API_KEY || env.LLM_PRIMARY_API_KEY)
               || (env.SILICONFLOW_API_KEY || env.LLM_FALLBACK_API_KEY)
             ),
-            speechRecognitionConfigured: Boolean(env.SILICONFLOW_API_KEY || env.ASR_API_KEY),
             speechSynthesisConfigured: true,
           },
           200,
@@ -179,13 +176,6 @@ export default {
         const payload = await readJsonBody(request);
         const reply = await handleChat(payload, env, getClientIp(request));
         return jsonResponse({ ok: true, reply }, 200, corsHeaders);
-      }
-
-      if (url.pathname === "/api/asr") {
-        if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS", corsHeaders);
-
-        const result = await handleAsr(request, env);
-        return jsonResponse({ ok: true, text: result.text }, 200, corsHeaders);
       }
 
       if (url.pathname === "/api/tts") {

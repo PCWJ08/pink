@@ -8,118 +8,85 @@
     <title>Pink Room · 专属陪伴</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
-    <link rel="stylesheet" href="/theme.css?v=20261130a">
+    <link rel="stylesheet" href="/theme.css?v=20261130b">
 </head>
 <body>
     <div id="setup-page" class="page active">
-        <div class="scene" aria-hidden="true">
-            <div class="scene-glow"></div>
-            <div class="scene-grid"></div>
-            <div class="scene-spot"></div>
-            <div class="scene-vignette"></div>
-        </div>
+        <div class="ambient" aria-hidden="true"></div>
 
-        <div class="setup-frame">
-            <header class="masthead">
-                <div class="brand">
-                    <span class="brand-mark"></span>
-                    <span>PINK ROOM</span>
-                </div>
-                <div class="masthead-note">未登录 · 夜间</div>
+        <main class="setup-shell">
+            <header class="brand-row">
+                <div class="brand"><span class="brand-mark"></span><span>PINK ROOM</span></div>
+                <div class="brand-note">未登录 · 夜间</div>
             </header>
 
-            <main class="setup-stage">
-                <section class="hero">
-                    <p class="hero-kicker">私享 · 夜间 · 不催促</p>
-                    <h1>
-                        <span class="hero-line">把心事</span>
-                        <span class="hero-line hero-strong">说给谁听？</span>
-                    </h1>
-                    <p class="hero-copy">两个人格，一盏不灭的灯。<br>你开口，回应会自然接上。</p>
-                    <div class="hero-signature">
-                        <span class="sign-line"></span>
-                        <span>只在你开口时出现</span>
-                        <span class="mini-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                    </div>
-                </section>
+            <section class="hero">
+                <p class="eyebrow">私享 · 夜间 · 不催促</p>
+                <h1><span>把心事</span><em>说给谁听？</em></h1>
+                <p class="hero-copy">两个人格，一盏不灭的灯。<br>你开口，回应会自然接上。</p>
+            </section>
 
-                <section class="console">
-                    <div class="console-head">
-                        <span class="console-index">01</span>
-                        <span class="console-title">开启你的房间</span>
-                        <span class="console-status"><i></i>待启</span>
-                    </div>
+            <section class="form">
+                <label class="field-label" for="nickname-input">你的称呼</label>
+                <div class="input-line">
+                    <input type="text" id="nickname-input" placeholder="输入一个名字" maxlength="8" autocomplete="off">
+                </div>
 
-                    <label class="field-label" for="nickname-input">你的称呼</label>
-                    <div class="input-wrap">
-                        <input type="text" id="nickname-input" placeholder="输入一个名字" maxlength="8" autocomplete="off">
-                        <span class="input-line" aria-hidden="true"></span>
-                    </div>
-                    <p class="field-hint">最多 8 个字符 · 只留在这台设备</p>
-
-                    <p class="field-label identity-label">选择你的身份</p>
-                    <div class="identity-grid">
-                        <button type="button" class="identity-card active" data-gender="male">
-                            <span class="identity-mark"></span>
-                            <span class="identity-text">
-                                <strong>我是男生</strong>
-                                <small>御姐 · 甜妹</small>
-                            </span>
-                            <span class="identity-arrow">→</span>
-                        </button>
-                        <button type="button" class="identity-card" data-gender="female">
-                            <span class="identity-mark"></span>
-                            <span class="identity-text">
-                                <strong>我是女生</strong>
-                                <small>暖男 · 霸总</small>
-                            </span>
-                            <span class="identity-arrow">→</span>
-                        </button>
-                    </div>
-
-                    <button type="button" id="enter-btn" disabled>
-                        <span>推门进去</span>
-                        <span class="enter-arrow">→</span>
+                <p class="field-label">选择你的身份</p>
+                <div class="identity-list">
+                    <button type="button" class="identity-card active" data-gender="male">
+                        <span class="mark"></span>
+                        <span class="label">
+                            <strong>我是男生</strong>
+                            <small>御姐 · 甜妹</small>
+                        </span>
+                        <span class="arrow">→</span>
                     </button>
-                    <button type="button" id="install-btn" class="install-btn" hidden>电脑端 安装到桌面</button>
-                    <p class="privacy">无需注册 · 聊天记录只保存在本机</p>
-                </section>
-            </main>
+                    <button type="button" class="identity-card" data-gender="female">
+                        <span class="mark"></span>
+                        <span class="label">
+                            <strong>我是女生</strong>
+                            <small>暖男 · 霸总</small>
+                        </span>
+                        <span class="arrow">→</span>
+                    </button>
+                </div>
 
-            <footer class="setup-foot">
-                <span class="foot-line"></span>
-                <span>PINK ROOM · 2026</span>
-                <span class="foot-line"></span>
-            </footer>
-        </div>
+                <button type="button" id="enter-btn" disabled>
+                    <span>推门进去</span>
+                    <span class="arrow">→</span>
+                </button>
+                <button type="button" id="install-btn" class="install-btn" hidden>电脑端 安装到桌面</button>
+                <p class="privacy">无需注册 · 聊天记录只保存在本机</p>
+            </section>
 
-        <div class="side-caption" aria-hidden="true">再坐一会儿</div>
+            <footer class="foot">PINK ROOM · 2026</footer>
+        </main>
     </div>
 
     <div id="chat-page" class="page">
         <header class="topbar">
-            <div class="topbar-brand">PINK ROOM</div>
-            <div class="topbar-title"><span id="display-name">未命名</span><span id="room-suffix"> 的房间</span></div>
-            <div class="topbar-meta">未登录 · 夜间</div>
+            <div class="brand">PINK ROOM</div>
+            <div class="room"><span id="display-name">未命名</span><span> 的房间</span></div>
+            <div class="status">未登录 · 夜间</div>
         </header>
 
-        <div class="system-banner">房间已为你点亮，慢慢说</div>
+        <div class="hint">房间已为你点亮，慢慢说</div>
 
-        <div id="messages"></div>
+        <main id="messages"></main>
 
-        <div class="input-area">
-            <button type="button" id="voice-btn" class="voice-btn" aria-label="按住说话">按住说话</button>
-            <div class="input-wrapper">
-                <input type="text" id="chat-input" class="chat-input" placeholder="发消息..." maxlength="60" autocomplete="off">
+        <form class="input-bar" id="input-form" autocomplete="off">
+            <div class="input-shell">
+                <input type="text" id="chat-input" placeholder="发消息..." maxlength="60" autocomplete="off">
                 <button type="button" id="send-btn" class="send-btn">发送</button>
             </div>
-        </div>
+        </form>
 
-        <div class="footer-sign">未登录 · 亲署</div>
+        <footer class="foot">未登录 · 亲署</footer>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script src="/app.js?v=20261130a" defer></script>
+    <script src="/app.js?v=20261130b" defer></script>
 </body>
 </html>

@@ -18,8 +18,6 @@
     "LLM_PRIMARY_MODEL": "glm-4-flash",
     "LLM_FALLBACK_BASE_URL": "https://api.siliconflow.cn/v1",
     "LLM_FALLBACK_MODEL": "Qwen/Qwen2.5-7B-Instruct",
-    "ASR_BASE_URL": "https://api.siliconflow.cn/v1",
-    "ASR_MODEL": "FunAudioLLM/SenseVoiceSmall",
     "ALLOWED_ORIGIN": "https://ai.weidenglu.com"
   },
 
