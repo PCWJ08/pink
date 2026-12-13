@@ -4,15 +4,15 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
 
-  // Static assets are served directly from the edge.
+  // 静态资源：public/ 直接由 Cloudflare 边缘节点分发
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    // API routes and the manifest are handled by the Worker first.
+    // /api/* 优先交给 Worker，其余路径交给静态资源，避免路由歧义
     "run_worker_first": ["/api/*", "/manifest.webmanifest"]
   },
 
-  // Runtime configuration.
+  // 对话模型：智谱主力 + 硅基流动备胎
   "vars": {
     "LLM_PRIMARY_BASE_URL": "https://open.bigmodel.cn/api/paas/v4",
     "LLM_PRIMARY_MODEL": "glm-4-flash",

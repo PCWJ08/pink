@@ -1,13 +1,11 @@
 'use strict';
 
 /* ============================================================
-   Pink Room client runtime
-   - Room setup, message rendering and playback
-   - All network traffic uses same-origin API endpoints
-   - Recent conversation context is kept in localStorage
+   Pink Room client
+   - Text-only input
+   - AI voice playback with subtitles
+   - Local room history
    ============================================================ */
-
-/* ---------------- 1. 元素与状态 ---------------- */
 
 const setupPage = document.getElementById('setup-page');
 const chatPage = document.getElementById('chat-page');
@@ -26,23 +24,7 @@ const MAX_LOCAL_HISTORY = 20;
 const MAX_API_HISTORY = 20;
 const IDLE_DELAY_MS = 5000;
 const INTERJECT_DELAY_MS = 1500;
-const TEXT = {
-  unnamed: '未命名',
-  install: '电脑端 安装到桌面',
-  typing: '对方正在输入...',
-  transShow: '转文字',
-  transHide: '收起',
-};
 
-function t(key) {
-  return TEXT[key] || key;
-}
-
-function displayAiName(name) {
-  return name || 'AI';
-}
-
-// 旧记录里 tts.voice 是 female / male，迁移时按角色名回到原来的神经音色。
 const VOICE_PRESETS = {
   '御姐': { voice: 'zh-TW-HsiaoChenNeural', rate: '+33%', pitch: '+15Hz', volume: '+4%' },
   '甜妹': { voice: 'zh-CN-XiaoyiNeural', rate: '+13%', pitch: '+14Hz', volume: '+5%' },
@@ -68,7 +50,9 @@ let currentAudio = null;
 let audioGeneration = 0;
 let toastTimer = null;
 
-/* ---------------- 2. 通用工具 ---------------- */
+/* ============================================================
+   Utilities
+   ============================================================ */
 
 function scrollToBottom() {
   window.requestAnimationFrame(() => {
@@ -88,22 +72,21 @@ function historyKey() {
   return `${STORAGE_PREFIX}${state.gender}_${state.name}`;
 }
 
-/** 兼容旧版本地记录：保留文字与 AI 语音参数，不再展示旧录音。 */
+/* ============================================================
+   History
+   ============================================================ */
+
 function normalizeHistoryItem(item) {
   if (!item || typeof item !== 'object') return null;
 
   const text = String(item.text || '').trim();
-
   let role = item.role === 'ai' || item.role === 'user' ? item.role : null;
   if (!role && item.sender) role = item.sender === state.name ? 'user' : 'ai';
-  if (!role) return null;
-
-  if (!text) return null;
+  if (!role || !text) return null;
 
   const name = role === 'user' ? state.name : String(item.name || item.sender || 'AI');
   const normalized = { role, name, text };
 
-  // 新的记录带神经音色参数，刷新后 AI 消息仍以语音气泡显示
   if (role === 'ai' && item.tts && typeof item.tts === 'object') {
     const preset = VOICE_PRESETS[name] || VOICE_PRESETS['御姐'];
     const voice = typeof item.tts.voice === 'string' && /Neural$/.test(item.tts.voice)
@@ -127,7 +110,6 @@ function normalizeHistoryItem(item) {
 
 function loadHistory() {
   try {
-    // 兼容旧键名 history_{gender}_{name}，让同名同性别继续读到原来的记录
     const current = localStorage.getItem(historyKey());
     const legacy = localStorage.getItem(`history_${state.gender}_${state.name}`);
     const raw = JSON.parse(current || legacy || '[]');
@@ -144,13 +126,10 @@ function loadHistory() {
 }
 
 function saveHistory() {
-  const key = historyKey();
-  const items = state.history.slice(-MAX_LOCAL_HISTORY).map((item) => ({ ...item }));
-
   try {
-    localStorage.setItem(key, JSON.stringify(items));
+    localStorage.setItem(historyKey(), JSON.stringify(state.history.slice(-MAX_LOCAL_HISTORY)));
   } catch {
-    // 存储不可用时保留当前会话，不影响聊天
+    // Local storage can be unavailable in private mode; chat still works.
   }
 }
 
@@ -161,17 +140,14 @@ function addHistory(role, name, text, extra) {
     item.tts = extra;
   }
 
-  if (role === 'user' && extra && extra.audio) {
-    item.audio = extra.audio;
-    item.duration = extra.duration || 2;
-  }
-
   state.history.push(item);
   state.history = state.history.slice(-MAX_LOCAL_HISTORY);
   saveHistory();
 }
 
-/* ---------------- 3. 网络请求 ---------------- */
+/* ============================================================
+   API requests
+   ============================================================ */
 
 async function requestJson(path, { method = 'GET', headers = {}, body, timeout = 30000 } = {}) {
   const controller = new AbortController();
@@ -214,17 +190,24 @@ async function requestJson(path, { method = 'GET', headers = {}, body, timeout =
     error.status = response.status;
     throw error;
   }
+
   return data;
 }
 
-/** 聊天室的错误提示：限流/空回复用轻提示，配置错误才显示系统消息。 */
 function showChatError(err) {
-  if (err && (err.code === 'UPSTREAM_BUSY' || err.code === 'EMPTY_REPLY')) {
-    showToast('她刚才走神了，再叫她一次吧。');
+  const code = err && err.code;
+
+  if (code === 'EMPTY_TEXT') {
+    showToast('先写一句，再发送吧。');
     return;
   }
 
-  appendSystemMessage(err && err.message ? err.message : '网络开小差了，再试一次吧。');
+  if (code === 'TIMEOUT' || code === 'NETWORK_ERROR' || code === 'REQUEST_FAILED') {
+    showToast('网络有点慢，再发一次吧。');
+    return;
+  }
+
+  showToast('她刚才走神了，再叫她一次吧。');
 }
 
 function requestReply(options = {}) {
@@ -252,7 +235,9 @@ function requestReply(options = {}) {
   });
 }
 
-/* ---------------- 4. 语音播放（/api/tts） ---------------- */
+/* ============================================================
+   Voice playback
+   ============================================================ */
 
 function pauseLocalAudio() {
   if (!currentAudio) return;
@@ -267,7 +252,6 @@ function pauseLocalAudio() {
 function stopAudio() {
   pauseLocalAudio();
   currentAudio = null;
-  // 切换气泡或停止播放时，统一清掉所有残留动画，避免波形一直流动。
   document.querySelectorAll('.voice-bubble.playing').forEach((element) => {
     element.classList.remove('playing');
   });
@@ -275,7 +259,6 @@ function stopAudio() {
 
 let silentAudioUrl = '';
 
-/** 生成一段极短的静音片段，用于解锁移动端音频播放。 */
 function encodeSilentWav() {
   const samples = 800;
   const buffer = new ArrayBuffer(44 + samples * 2);
@@ -307,6 +290,52 @@ function getSilentAudioUrl() {
   return silentAudioUrl;
 }
 
+async function requestAudio(payload) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 30000);
+
+  let response;
+  try {
+    response = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const error = new Error(err && err.name === 'AbortError'
+      ? '语音生成超时，请再点一次。'
+      : '网络连接失败，请稍后重试。');
+    error.code = err && err.name === 'AbortError' ? 'TTS_TIMEOUT' : 'NETWORK_ERROR';
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!response.ok) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+
+    const error = new Error(data && data.error && data.error.message
+      ? data.error.message
+      : `语音生成失败（HTTP ${response.status}）`);
+    error.code = data && data.error && data.error.code ? data.error.code : 'TTS_FAILED';
+    throw error;
+  }
+
+  const type = response.headers.get('content-type') || '';
+  if (!type.startsWith('audio/')) {
+    throw new Error('语音服务没有返回音频。');
+  }
+
+  return response.blob();
+}
+
 function playAudioBlob(blob, bubble, dot, audio) {
   const generation = ++audioGeneration;
   stopAudio();
@@ -317,6 +346,7 @@ function playAudioBlob(blob, bubble, dot, audio) {
 
   let finished = false;
   let onTimeUpdate = null;
+
   const finish = () => {
     if (finished) return;
     finished = true;
@@ -360,66 +390,14 @@ function playAudioBlob(blob, bubble, dot, audio) {
   }
 }
 
-async function requestAudio(payload) {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 30000);
-
-  let response;
-  try {
-    response = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-  } catch (err) {
-    const error = new Error(err && err.name === 'AbortError'
-      ? '语音生成超时，请再点一次。'
-      : '网络连接失败，请稍后重试。');
-    error.code = err && err.name === 'AbortError' ? 'TTS_TIMEOUT' : 'NETWORK_ERROR';
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
-
-  if (!response.ok) {
-    let data = null;
-    try {
-      data = await response.json();
-    } catch {
-      data = null;
-    }
-
-    const error = new Error(data && data.error && data.error.message
-      ? data.error.message
-      : `语音生成失败（HTTP ${response.status}）`);
-    error.code = data && data.error && data.error.code
-      ? data.error.code
-      : 'TTS_FAILED';
-    error.status = response.status;
-    throw error;
-  }
-
-  const type = response.headers.get('content-type') || '';
-  if (!type.startsWith('audio/')) {
-    throw new Error('语音服务没有返回音频。');
-  }
-
-  return response.blob();
-}
-
 async function playAiVoice({ text, tts, bubble, dot }) {
   if (!text) return;
 
-  // 先停掉上一条，避免旧气泡的播放状态和动画残留。
   stopAudio();
-
   const generation = ++audioGeneration;
   bubble.classList.add('playing');
   if (dot) dot.classList.remove('active');
 
-  // 在点击的同一个任务里播放静音片段，解锁 iOS/Android 的音频播放权限。
   const player = new Audio(getSilentAudioUrl());
   player.volume = 0;
   currentAudio = player;
@@ -445,24 +423,21 @@ async function playAiVoice({ text, tts, bubble, dot }) {
 
     player.pause();
     bubble.classList.remove('playing');
-    console.error(`AI 报错：TTS/${err && err.message}`);
-
-    if (err && err.code === 'TTS_NOT_CONFIGURED') {
-      showToast('语音服务还没配置，先点「转文字」看内容吧。');
-    } else {
-      showToast('语音暂时不可用，先点「转文字」看内容吧。');
-    }
+    console.error(`语音播放失败：${err && err.message}`);
+    showToast('语音暂时不可用，先点「转文字」看内容吧。');
   }
 }
 
-/* ---------------- 5. 消息渲染 ---------------- */
+/* ============================================================
+   Message rendering
+   ============================================================ */
 
 function showTyping(show) {
   if (show) {
     if (!typingEl) {
       typingEl = document.createElement('div');
       typingEl.className = 'typing';
-      typingEl.textContent = t('typing');
+      typingEl.textContent = '对方正在输入...';
       messagesArea.appendChild(typingEl);
       scrollToBottom();
     }
@@ -478,12 +453,7 @@ function appendTextMessage(text, role, senderName) {
 
   const nameDiv = document.createElement('div');
   nameDiv.className = 'sender-name';
-  if (role === 'user') {
-    nameDiv.textContent = senderName || state.name;
-  } else {
-    nameDiv.dataset.aiName = senderName || 'AI';
-    nameDiv.textContent = displayAiName(senderName || 'AI');
-  }
+  nameDiv.textContent = role === 'user' ? (senderName || state.name) : (senderName || 'AI');
 
   const bubble = document.createElement('div');
   bubble.className = 'text-bubble';
@@ -494,28 +464,14 @@ function appendTextMessage(text, role, senderName) {
   scrollToBottom();
 }
 
-function appendSystemMessage(text) {
-  const msgDiv = document.createElement('div');
-  msgDiv.className = 'msg system';
-
-  const note = document.createElement('div');
-  note.className = 'system-note';
-  note.textContent = text;
-
-  msgDiv.appendChild(note);
-  messagesArea.appendChild(msgDiv);
-  scrollToBottom();
-}
-
-function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
+function appendAiVoiceBubble(sender, text, tts, unread = true) {
   const duration = Math.max(2, Math.round(text.length / 3));
   const msgDiv = document.createElement('div');
   msgDiv.className = 'msg ai';
 
   const nameDiv = document.createElement('div');
   nameDiv.className = 'sender-name';
-  nameDiv.dataset.aiName = sender;
-  nameDiv.textContent = displayAiName(sender);
+  nameDiv.textContent = sender;
 
   const rowDiv = document.createElement('div');
   rowDiv.className = 'bubble-row';
@@ -524,7 +480,7 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
   bubble.className = 'voice-bubble';
   bubble.tabIndex = 0;
   bubble.setAttribute('role', 'button');
-  bubble.setAttribute('aria-label', `播放 ${displayAiName(sender)} 的语音`);
+  bubble.setAttribute('aria-label', `播放 ${sender} 的语音`);
 
   const wave = document.createElement('div');
   wave.className = 'wave';
@@ -540,28 +496,6 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
 
   const play = () => {
     dot.classList.remove('active');
-
-    if (audioUrl) {
-      const generation = ++audioGeneration;
-      stopAudio();
-      bubble.classList.add('playing');
-      const audio = new Audio(audioUrl);
-      currentAudio = audio;
-      const finish = () => {
-        if (generation === audioGeneration) {
-          bubble.classList.remove('playing');
-          currentAudio = null;
-        }
-      };
-      audio.addEventListener('ended', finish, { once: true });
-      audio.addEventListener('error', finish, { once: true });
-      audio.play().catch(() => {
-        finish();
-        showToast('语音播放失败。');
-      });
-      return;
-    }
-
     playAiVoice({ text, tts, bubble, dot });
   };
 
@@ -575,10 +509,9 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
 
   rowDiv.appendChild(bubble);
 
-  // 字幕默认收起，点「转文字」再展开
   const transBtn = document.createElement('div');
   transBtn.className = 'trans-btn';
-  transBtn.textContent = t('transShow');
+  transBtn.textContent = '转文字';
 
   const transText = document.createElement('div');
   transText.className = 'trans-text';
@@ -587,7 +520,7 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
   transBtn.addEventListener('click', () => {
     const shown = transText.classList.toggle('show');
     transBtn.dataset.expanded = shown ? '1' : '0';
-    transBtn.textContent = shown ? t('transHide') : t('transShow');
+    transBtn.textContent = shown ? '收起' : '转文字';
   });
 
   rowDiv.appendChild(transBtn);
@@ -598,22 +531,18 @@ function appendAiVoiceBubble(sender, text, tts, unread = true, audioUrl = '') {
 
 function renderHistory() {
   state.history.forEach((item) => {
-    if (item.role === 'ai' && item.audio) {
-      appendAiVoiceBubble(item.name, item.text, item.tts, false, item.audio);
-      return;
-    }
-
     if (item.role === 'ai' && item.tts) {
       appendAiVoiceBubble(item.name, item.text, item.tts, false);
       return;
     }
 
-    appendTextMessage(item.text, item.role === 'user' ? 'user' : 'ai', item.role === 'user' ? item.name : (item.name || 'AI'));
+    appendTextMessage(item.text, item.role === 'user' ? 'user' : 'ai', item.role === 'user' ? item.name : item.name);
   });
-  saveHistory();
 }
 
-/* ---------------- 6. 聊天主流程 ---------------- */
+/* ============================================================
+   Chat flow
+   ============================================================ */
 
 function setBusy(busy) {
   state.busy = busy;
@@ -667,10 +596,13 @@ async function runChatTurn(turn) {
     const data = await requestReply({ mode: 'chat', text, source });
     if (token !== state.token) return;
 
+    if (!data.reply || !data.reply.text) {
+      throw Object.assign(new Error('EMPTY_REPLY'), { code: 'EMPTY_REPLY' });
+    }
+
     showTyping(false);
     deliverReply(data.reply);
 
-    // Let the second character reply after a short pause, then process the next turn.
     await wait(INTERJECT_DELAY_MS);
     if (token !== state.token) return;
 
@@ -684,7 +616,7 @@ async function runChatTurn(turn) {
 
       if (token === state.token) deliverReply(interject.reply);
     } catch {
-      // 插话失败不打扰用户，主回复已经完整展示
+      // The main reply is already visible; skip the follow-up line.
     }
   } catch (err) {
     if (token === state.token) {
@@ -701,27 +633,24 @@ function sendTextMessage() {
   if (!text) return;
 
   appendTextMessage(text, 'user', state.name);
-
   chatInput.value = '';
   sendBtn.style.display = 'none';
-
   enqueueTurn(text, 'text');
 }
-/* ---------------- 7. 冷场时角色主动开口 ---------------- */
+
+/* ============================================================
+   Idle and greeting
+   ============================================================ */
 
 function resetIdleTimer() {
   clearTimeout(state.idleTimer);
   state.idleTimer = null;
-
   if (!state.name) return;
-
   state.idleTimer = window.setTimeout(runIdle, IDLE_DELAY_MS);
 }
 
 async function runIdle() {
   if (!state.name || state.busy || state.queueRunning || state.queue.length) return;
-
-  // 页面不可见时不发起模型请求，等回到前台再继续
   if (document.visibilityState !== 'visible') return;
 
   state.queueRunning = true;
@@ -732,7 +661,6 @@ async function runIdle() {
   try {
     const data = await requestReply({ mode: 'idle' });
     if (token !== state.token) return;
-
     showTyping(false);
     deliverReply(data.reply);
   } catch (err) {
@@ -754,8 +682,6 @@ async function runIdle() {
   }
 }
 
-/* ---------------- 8. 进房问候 ---------------- */
-
 async function sendGreeting() {
   state.queueRunning = true;
   const token = ++state.token;
@@ -765,7 +691,6 @@ async function sendGreeting() {
   try {
     const data = await requestReply({ mode: 'greeting' });
     if (token !== state.token) return;
-
     showTyping(false);
     deliverReply(data.reply);
   } catch (err) {
@@ -787,7 +712,9 @@ async function sendGreeting() {
   }
 }
 
-/* ---------------- 10. 入场与事件绑定 ---------------- */
+/* ============================================================
+   Entry and events
+   ============================================================ */
 
 function enterRoom() {
   const name = nicknameInput.value.trim();
@@ -806,12 +733,18 @@ function enterRoom() {
   state.history = loadHistory();
   renderHistory();
   scrollToBottom();
-
   sendGreeting();
 }
 
 nicknameInput.addEventListener('input', () => {
   enterBtn.disabled = nicknameInput.value.trim().length === 0;
+});
+
+nicknameInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault();
+    if (!enterBtn.disabled) enterRoom();
+  }
 });
 
 genderBtns.forEach((button) => {
@@ -837,6 +770,12 @@ chatInput.addEventListener('input', () => {
   sendBtn.style.display = chatInput.value.trim() ? 'block' : 'none';
 });
 
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    if (chatPage.classList.contains('active')) scrollToBottom();
+  });
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') {
     clearTimeout(state.idleTimer);
@@ -851,13 +790,16 @@ window.addEventListener('pagehide', () => {
   stopAudio();
 });
 
-/* ---------------- 11. 安装到桌面与离线缓存 ---------------- */
+/* ============================================================
+   Install prompt
+   ============================================================ */
 
 let deferredInstallPrompt = null;
 
 const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
   || window.matchMedia('(hover: none) and (pointer: coarse)').matches
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 const isStandalone = window.matchMedia('(display-mode: standalone)').matches
   || window.navigator.standalone === true;
 
@@ -866,14 +808,13 @@ function hideInstallButton() {
 }
 
 function showInstallButton() {
-  // 明确禁止手机端安装入口：手机只用于聊天，不提供 PWA 安装。
   if (!installBtn || isMobile || isStandalone) {
     hideInstallButton();
     return;
   }
 
   installBtn.hidden = false;
-  installBtn.textContent = t('install');
+  installBtn.textContent = '电脑端 安装到桌面';
 }
 
 function installHint() {
@@ -910,7 +851,6 @@ window.addEventListener('appinstalled', () => {
   installBtn.hidden = true;
 });
 
-// 手机端无论浏览器是否触发安装事件，都不显示入口。
 if (isMobile || isStandalone) {
   hideInstallButton();
 }

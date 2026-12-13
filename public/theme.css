@@ -29,9 +29,16 @@ body {
 }
 
 body {
+    height: 100dvh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
+}
+
+@supports not (height: 100dvh) {
+    body {
+        height: 100%;
+    }
 }
 
 button,
@@ -209,7 +216,7 @@ button {
 }
 
 .topbar {
-    padding: 15px;
+    padding: calc(15px + env(safe-area-inset-top)) 15px 15px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
     color: var(--pink-light);
     font-size: 15px;

@@ -1,13 +1,13 @@
 /**
- * Serverless entry point.
+ * Cloudflare Worker 入口。
  *
- * One serverless handler serves three concerns:
- *   1. /api/chat  conversation endpoint (primary + fallback)
- *   2. /api/tts   speech synthesis
- *   3. everything else is served from the static asset directory
+ * 一个 Worker 同时承担以下职责：
+ *   1. /api/chat  纯文本聊天（智谱主力 + 硅基流动备胎）
+ *   2. /api/tts   文本转语音（Microsoft Edge TTS）
+ *   3. 其余请求交给静态资源（Cloudflare Workers Static Assets，目录 public/）
  *
- * The service is stateless: conversation context is held by the client and sent
- * with each request. No database, queue or session store is required.
+ * 不依赖任何本地服务、数据库或 KV；会话上下文由浏览器 localStorage 保存，
+ * 每次请求随 body 带上来。整个应用只需要一个 Worker + 一个公开网址。
  */
 
 import { handleChat } from "./chat.js";
@@ -26,8 +26,8 @@ function buildCorsHeaders(request, env) {
     "access-control-max-age": "86400",
   };
 
-  // Open by default for easy preview; set ALLOWED_ORIGIN in production.
-  // The allow-list controls which origins are echoed back.
+  // 默认放开（方便直接用 Worker 域名访问）；生产环境可把 ALLOWED_ORIGIN
+  // 改成自己的域名，此时只回显白名单里的 Origin。
   if (!configured || configured === "*") {
     headers["access-control-allow-origin"] = "*";
   } else {
@@ -103,7 +103,7 @@ function mobileManifestResponse() {
   return new Response(JSON.stringify({
     name: "Pink Room 专属陪伴",
     short_name: "Pink Room",
-    description: "一个会主动开口的陪伴空间，两个人格、同一屋檐、语音往返。",
+    description: "一个会主动开口的 AI 陪聊室，两个人格、同一屋檐、语音往返。",
     lang: "zh-CN",
     id: "/",
     start_url: "/",
@@ -138,7 +138,7 @@ export default {
     // 静态页面、CSS、JS 全部走 Assets；/api/* 由下面的逻辑接管
     if (!url.pathname.startsWith("/api/")) {
       if (!env.ASSETS) {
-        return new Response("静态资源绑定缺失，请检查部署配置。", { status: 500 });
+        return new Response("静态资源绑定缺失，请检查 wrangler.jsonc 里的 assets 配置。", { status: 500 });
       }
       return env.ASSETS.fetch(request);
     }
@@ -159,11 +159,14 @@ export default {
             ok: true,
             service: "pink-room",
             time: new Date().toISOString(),
-            conversationConfigured: Boolean(
-              (env.ZHIPU_API_KEY || env.LLM_PRIMARY_API_KEY)
-              || (env.SILICONFLOW_API_KEY || env.LLM_FALLBACK_API_KEY)
-            ),
-            speechSynthesisConfigured: true,
+            llmPrimaryConfigured: Boolean(env.ZHIPU_API_KEY || env.LLM_PRIMARY_API_KEY),
+            llmFallbackConfigured: Boolean(env.SILICONFLOW_API_KEY || env.LLM_FALLBACK_API_KEY),
+            ttsConfigured: true,
+            llmPrimaryBaseUrl: env.LLM_PRIMARY_BASE_URL || "https://open.bigmodel.cn/api/paas/v4",
+            llmPrimaryModel: env.LLM_PRIMARY_MODEL || "glm-4-flash",
+            llmFallbackBaseUrl: env.LLM_FALLBACK_BASE_URL || "https://api.siliconflow.cn/v1",
+            llmFallbackModel: env.LLM_FALLBACK_MODEL || "Qwen/Qwen2.5-7B-Instruct",
+            ttsProvider: "edge",
           },
           200,
           corsHeaders,

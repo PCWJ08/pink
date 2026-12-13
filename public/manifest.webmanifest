@@ -1,7 +1,7 @@
 {
   "name": "Pink Room 专属陪伴",
   "short_name": "Pink Room",
-  "description": "一个会主动开口的陪伴空间，两个人格、同一屋檐、语音往返。",
+  "description": "一个会主动开口的 AI 陪聊室，两个人格、同一屋檐、语音往返。",
   "lang": "zh-CN",
   "id": "/",
   "start_url": "/",

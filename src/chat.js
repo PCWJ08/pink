@@ -1,18 +1,10 @@
 /**
  * Conversation endpoint.
  *
- * Produces one short in-character reply per request. Four modes are supported:
- *   chat       a character answers the user's latest message
- *   interject  the other character adds a follow-up line
- *   idle       a character speaks after a quiet period
- *   greeting   a character welcomes the user on entry
- *
- * Conversation state is kept by the client and sent with each request. The
- * The server only builds context, calls the model and normalizes the output, so no
- * server-side session storage is required.
- *
- * A primary/fallback provider chain keeps the room responsive when one upstream
- * is rate-limited or unavailable.
+ * One request produces one short line from one character. Four modes are
+ * supported: chat, interject, idle and greeting. The client keeps the
+ * conversation context and sends it with every request; the server stays
+ * stateless and only builds the prompt, calls a provider and cleans the reply.
  */
 
 import { getPersona, pickSpeaker, personaNames } from "./personas.js";
@@ -22,7 +14,7 @@ const UPSTREAM_TIMEOUT_MS = 15000;
 const MAX_USER_CHARS = 60;
 const MAX_HISTORY_ITEMS = 20;
 const MAX_HISTORY_CHARS = 200;
-const MAX_REPLY_CHARS = 20;
+const MAX_REPLY_CHARS = 15;
 const MAX_REPLY_TOKENS = 20;
 const TEMPERATURE = 1;
 const MAX_ATTEMPTS = 2;
@@ -39,10 +31,6 @@ function cleanKey(value) {
   return String(value ?? "").trim().replace(/^Bearer\s+/i, "").trim();
 }
 
-/**
- * Return the available conversation channels in priority order. Credentials come from the deployment environment.
- * 新变量优先，保留 LLM_PRIMARY_API_KEY / LLM_FALLBACK_API_KEY 兼容旧部署。
- */
 function buildProviders(env) {
   return [
     {
@@ -58,7 +46,6 @@ function buildProviders(env) {
   ].filter((provider) => provider.apiKey);
 }
 
-/** 用户性别（决定加载哪套角色剧本），非法值一律回落到 male。 */
 export function normalizeGender(value) {
   return value === "female" ? "female" : "male";
 }
@@ -80,10 +67,6 @@ function normalizeHour(value) {
   return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 12;
 }
 
-/**
- * Build the history block passed to the model.
- * AI messages use the character name; user messages use a neutral label.
- */
 function buildHistoryString(rawHistory, limit = MAX_HISTORY_ITEMS) {
   if (!Array.isArray(rawHistory)) return "";
 
@@ -105,7 +88,6 @@ function buildHistoryString(rawHistory, limit = MAX_HISTORY_ITEMS) {
     .join("\n");
 }
 
-/** Build the outer prompt while preserving each character's established voice. */
 function buildPrompt(persona, username, userText, historyStr) {
   return `你现在的设定是${persona.prompt}
 对方的名字叫“${username}”。
@@ -120,12 +102,11 @@ ${historyStr || "（暂无历史记录）"}
 3. 绝对不要重复聊天记录里说过的话。
 4. 回复中禁止出现任何 Emoji、颜文字、表情符号或表情字符，只输出纯文字。
 5. 必须紧扣用户最后一句话回答，不要答非所问；不知道就简短追问。
-请用中文回复。
+6. 请用中文回复。
 
 请直接输出你的回复（不超过15个字）：`;
 }
 
-/** Build the mode-specific user text passed to the model. */
 function buildUserText({ mode, text, previous, previousSpeaker, speaker, username, hour, recentHistory }) {
   switch (mode) {
     case "greeting":
@@ -147,16 +128,14 @@ ${recentHistory || "你们刚认识"}
   }
 }
 
-/** 转义正则元字符，角色名理论上可能包含符号。 */
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** 模型偶尔会自带引号、角色名前缀或 Markdown，统一清洗成一句干净的口语。 */
 function cleanReply(raw, speaker, names = []) {
-  let text = String(raw ?? "").replace(/\s+/g, " ").trim();
-
-  text = text.split("\n")[0].trim();
+  let text = String(raw ?? "").trim();
+  text = text.split(/\r?\n/)[0].trim();
+  text = text.replace(/\s+/g, " ").trim();
   text = text.replace(/^[#*\-\s]+/, "");
   text = text.replace(/^[“"‘'「『（(【\[]+/, "");
   text = text.replace(/[”"’'」』）)】\]]+$/, "");
@@ -167,7 +146,6 @@ function cleanReply(raw, speaker, names = []) {
   }
   text = text.replace(/^\*+|\*+$/g, "").trim();
 
-  // Remove emoji and modifiers: speech synthesis would otherwise read them aloud.
   text = text.replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0E}\u{FE0F}\u{200D}\u{20E3}]/gu, "");
   text = text.replace(/\s+/g, " ").trim();
 
@@ -191,7 +169,6 @@ function isRetryable(err) {
     || code === "UPSTREAM_BAD_RESPONSE";
 }
 
-/** 同一个通道最多重试两次；仍然失败就交给下一个通道。 */
 async function requestProvider(provider, body) {
   let lastError = null;
 
@@ -226,7 +203,6 @@ async function requestProvider(provider, body) {
 }
 
 /**
- * 处理一次聊天请求。
  * @returns {Promise<{sender:string,text:string,tts:object,mode:string}>}
  */
 export async function handleChat(payload, env, clientIp = "unknown") {
@@ -252,7 +228,6 @@ export async function handleChat(payload, env, clientIp = "unknown") {
     throw new ApiError(400, "EMPTY_CONTEXT", "插话模式需要同时提供用户原话和上一条回复。");
   }
 
-  // Interjections must come from the other character; other modes are random.
   const excludeSpeaker = mode === "interject" && names.includes(payload.previousSpeaker) ? payload.previousSpeaker : "";
   const speaker = pickSpeaker(gender, excludeSpeaker);
   const persona = getPersona(gender, speaker);
@@ -294,7 +269,6 @@ export async function handleChat(payload, env, clientIp = "unknown") {
   let data = null;
   let lastError = null;
 
-  // Try the fallback provider; only surface an error after all providers fail.
   for (const provider of providers) {
     try {
       const providerBody = JSON.stringify({
